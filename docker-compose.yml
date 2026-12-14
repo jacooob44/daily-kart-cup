@@ -1,27 +1,41 @@
-# Optional: run the API against a real PostgreSQL locally, like production.
-#   docker compose up --build
-# The API is then on http://localhost:5080
+# Runs the API against a real PostgreSQL database on your machine, just like online.
+#
+#   docker compose up --build        (add -d to run it in the background)
+#
+# Then open http://localhost:5080/health  ->  {"status":"ok"}
+# Stop with Ctrl+C (or `docker compose down`). Your leaderboards are kept in the
+# "pgdata" volume; `docker compose down -v` wipes them.
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: kart
       POSTGRES_PASSWORD: kart
       POSTGRES_DB: dailykartcup
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # Lets the API wait until the database actually accepts connections.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kart -d dailykartcup"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   api:
     build:
       context: .
       dockerfile: Api/Dockerfile
+    restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       Database__Provider: Postgres
       ConnectionStrings__Default: Host=db;Database=dailykartcup;Username=kart;Password=kart
-      Cors__AllowedOrigins__0: http://localhost:8000
+      # Any website may call the local API (the Unity editor doesn't need this at all).
+      Cors__AllowedOrigins__0: "*"
     ports:
       - "5080:8080"
 
