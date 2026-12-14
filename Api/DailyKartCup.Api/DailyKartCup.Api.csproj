@@ -10,11 +10,15 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.34" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
+    <!-- Serves the browser game (Web/DailyKartCup.Web) from this same server. -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="8.0.34" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The exact same track generator and lap checker the game uses. -->
     <ProjectReference Include="../../Shared/DailyKartCup.Shared.csproj" />
+    <!-- The browser game. Building the API builds the game too, and serves it at "/". -->
+    <ProjectReference Include="../../Web/DailyKartCup.Web/DailyKartCup.Web.csproj" />
   </ItemGroup>
 
 </Project>

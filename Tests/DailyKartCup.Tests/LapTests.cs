@@ -83,6 +83,32 @@ namespace DailyKartCup.Tests
             Assert.False(result.IsValid);
         }
 
+        /// <summary>Drift smoothly out to `offset` between 100 m and 200 m into the lap, then back.</summary>
+        static float Swerve(float distance, float offset)
+        {
+            float ramp = System.Math.Min(distance - 100f, 200f - distance) / 20f;
+            return offset * System.Math.Max(0f, System.Math.Min(1f, ramp));
+        }
+
+        [Fact]
+        public void TrackLimits_TwoWheelsOverTheLineIsFine()
+        {
+            // 100 m with the kart's centre half a metre past the line: still touching it, like riding a kerb.
+            var samples = TestLaps.DriveCenterline(daily.Track, 15f, d => Swerve(d, daily.Track.HalfWidth + 0.5f));
+            var result = LapValidator.Validate(daily.Track, daily.Kart, samples);
+            Assert.True(result.IsValid, result.Reason);
+        }
+
+        [Fact]
+        public void TrackLimits_AllFourWheelsOverTheLineDeletesTheLap()
+        {
+            // 100 m driven one metre past the line: every wheel is off, like cutting a corner.
+            var samples = TestLaps.DriveCenterline(daily.Track, 15f, d => Swerve(d, -(daily.Track.HalfWidth + 1f)));
+            var result = LapValidator.Validate(daily.Track, daily.Kart, samples);
+            Assert.False(result.IsValid);
+            Assert.Contains("Track limits", result.Reason);
+        }
+
         [Fact]
         public void Validator_RejectsAnUnfinishedLap()
         {

@@ -4,15 +4,24 @@ A daily one-lap go-kart time trial. Every day (UTC) there is a new track and a n
 kart. Everyone races the same lap as often as they like, and the best times go on
 the leaderboard. Race your own ghost, race your friends' ghosts, and share your time.
 
+**Play it:** https://daily-kart-cup-api.onrender.com (if nobody has played for a while, the
+free server needs up to a minute to wake up).
+
 Design doc: https://claude.ai/artifact/2aUQJiHJhLSCc8kGhYoPYF
 
 ## What's in here
 
 ```
-Game/                      Unity 6 project (the game, C#)
+Web/DailyKartCup.Web/      The browser game (C#, Blazor WebAssembly + three.js). No install needed.
+  Game/                    Race logic: countdown, timing, splits, ghosts, saved bests
+  Online/                  Talking to the API (players, laps, leaderboards, groups)
+  Components/              The game screen: HUD, results, leaderboard, name entry (Razor)
+  wwwroot/js/game.js       3D drawing (three.js), keyboard / gamepad / touch input, minimap
+Game/                      Unity 6 version of the game (optional, needs Unity)
   Assets/Scripts/
     Shared/                Game rules with NO Unity code: kart physics, track generator,
-                           lap tracking, lap checking, ghost format. Also used by the server.
+                           lap tracking, lap checking, ghost format. Used by the browser
+                           game, the server and the tests too.
     Kart/                  Kart controller (Rigidbody glue) and input
     Camera/                Chase camera
     World/                 Builds the track, barriers, trees and karts from code
@@ -22,7 +31,8 @@ Game/                      Unity 6 project (the game, C#)
     Dev/                   F1 debug overlay
     GameBootstrap.cs       The one component the scene needs
 Shared/                    .NET project that compiles Game/Assets/Scripts/Shared for the server
-Api/                       ASP.NET Core API (C#), SQLite locally / PostgreSQL in production
+Api/                       ASP.NET Core API (C#), SQLite locally / PostgreSQL in production.
+                           Also serves the browser game.
 Tests/                     xUnit tests for the shared rules and the API
 tools/track_preview.py     Python: draws daily tracks from the API
 .github/workflows/ci.yml   Builds and tests everything on each push
@@ -30,10 +40,11 @@ tools/track_preview.py     Python: draws daily tracks from the API
 
 ## Run it
 
-### 1. The API (optional, needed for leaderboards)
+### 1. The game and the server
 
-Pick **one** of these. Both put the API on http://localhost:5080.
-Check it works by opening http://localhost:5080/health in your browser: you should see `{"status":"ok"}`.
+The server also serves the browser game, so starting it gives you both. Pick **one** of these,
+then open **http://localhost:5080** in your browser and race.
+(http://localhost:5080/health should say `{"status":"ok"}`.)
 
 **A. Quickest: .NET only (SQLite).** Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download).
 In PowerShell, from the repository folder:
@@ -58,9 +69,10 @@ Stop with **Ctrl+C**. Leaderboards survive restarts; `docker compose down -v` wi
 Use A while coding the server (fast restarts, works with the Visual Studio / Rider debugger) and B
 to check things work against PostgreSQL before putting it online.
 
-### 2. The game
+### 2. The Unity version (optional)
 
-Needs **Unity 6** (any 6000.x version) from Unity Hub.
+The browser game above is the main version. The Unity project in `Game/` is the same game
+built in Unity; it needs **Unity 6** (any 6000.x version) from Unity Hub.
 
 1. Unity Hub → **Add** → **Add project from disk** → choose the `Game` folder.
    Pick your Unity 6 version when asked. The first import takes a few minutes.
@@ -88,7 +100,9 @@ On the **Game Bootstrap** component you can set:
 | Drift (hold while turning, release for a boost) | Space / Left Shift | A / Right bumper |
 | Restart instantly | R | View / Select |
 | Show / hide ghosts | G | |
-| Debug overlay | F1 | |
+| Debug overlay (Unity only) | F1 | |
+
+On phones and tablets the browser game shows touch buttons.
 
 ### 3. Tests
 
@@ -144,16 +158,30 @@ tweaked live in the Inspector.
 ### No lag
 
 - The race runs entirely on your machine. The network is only used before and after a lap.
-- Physics runs at a fixed 60 steps per second; `Rigidbody` interpolation and a
-  `LateUpdate` camera keep the picture smooth at any frame rate.
-- The world is a handful of meshes with shared materials, and trees are statically
-  batched, so draw calls stay low in the browser.
+- Physics runs at a fixed 60 steps per second, and the picture is smoothed between steps, so
+  the kart drives the same at 30, 60 or 144 fps.
+- The world is a handful of meshes, and the trees are one instanced mesh, so draw calls stay low.
+
+### The browser game
+
+`Web/DailyKartCup.Web` is C# compiled to WebAssembly (Blazor), so it runs the exact same
+`Shared` rules as the server. Each animation frame, `wwwroot/js/game.js` calls
+`GameScreen.Tick` with the controls held; C# runs the fixed physics steps (`RaceSession`,
+`KartBody`) and returns where the kart and ghosts are, and three.js draws them. The HUD and
+menus are ordinary Razor components on top of the 3D canvas. `KartBody` keeps the kart inside
+the barriers using the same "distance from the centre line" rule that `LapValidator` checks,
+and a test drives full laps with a robot driver to prove they are accepted.
 
 ### Fair leaderboards
 
 The game uploads the lap's recorded positions (the ghost, ~6 bytes per step), not a time.
 The server decodes them and `LapValidator` checks the lap starts on the line, never moves
-faster than today's kart can, stays on the road, and crosses every checkpoint in order.
+faster than today's kart can, respects track limits, and crosses every checkpoint in order.
+
+**Track limits, like F1:** the white lines are the edge of the track. Riding the kerbs is
+fine, but once all four wheels are past the line the lap is deleted (the game shows
+"TRACK LIMITS · LAP INVALID" and the server would reject it anyway). Beyond the kerbs are
+grass and gravel traps that slow you down, then the barriers.
 The server then counts the steps itself. Speed hacks, teleports and edited times are
 rejected. (A perfect bot driving legally can't be detected this way.)
 
@@ -172,8 +200,8 @@ Step-by-step guide: **[docs/HOSTING.md](docs/HOSTING.md)**. In short:
   the game shows "Waking up the server…" meanwhile.
 - **Database** on [Neon](https://neon.com) (free PostgreSQL that doesn't expire). The API reads
   its address from `DATABASE_URL`.
-- **Game**: Unity → File → Build Profiles → **Web** → Build, then upload the folder to
-  itch.io (or any static host). Set **Api Base Url** to your Render address first.
+- **Game**: nothing extra to do. The same server serves the browser game, so the Render
+  address is the game. Every push to `main` redeploys both.
 
 ## Ideas for later
 

@@ -1,0 +1,53 @@
+@* World and friend-group leaderboards, plus making a group and copying its invite link. *@
+@using DailyKartCup.Web.Online
+
+<div class="board">
+    <div class="tabs">
+        <button class="@(Screen.boardTab == "world" ? "active" : "")" @onclick="@(() => Screen.boardTab = "world")">World</button>
+        @foreach (var g in Screen.Online.Groups)
+        {
+            <button class="@(Screen.boardTab == g.Code ? "active" : "")" @onclick="@(() => Screen.boardTab = g.Code)">@g.Name</button>
+        }
+        <button class="@(Screen.boardTab == "new" ? "active" : "")" @onclick="@(() => Screen.boardTab = "new")">+ Friends</button>
+    </div>
+
+    @if (Screen.boardTab == "new")
+    {
+        <p class="small">Make a group for you and your friends. You'll get a link to send them.</p>
+        <input @bind="Screen.groupNameInput" @bind:event="oninput" maxlength="32" placeholder="Group name, e.g. The Pit Crew" />
+        <button disabled="@(Screen.groupNameInput.Trim().Length < 2 || Screen.Online.Busy)" @onclick="Screen.CreateGroup">Create and copy invite link</button>
+        @if (Screen.Online.LastError != null) { <p class="small error">@Screen.Online.LastError</p> }
+    }
+    else
+    {
+        var board = Screen.CurrentBoard;
+        if (board?.Entries is not { Length: > 0 })
+        {
+            <p>@(board == null ? "Loading…" : "No times yet. Be the first!")</p>
+        }
+        else
+        {
+            <table>
+                @foreach (var e in board.Entries)
+                {
+                    <tr class="@(e.IsMe ? "me" : "")"><td>#@e.Rank</td><td>@e.PlayerName</td><td>@DailyChallenge.FormatTime(e.Frames)</td></tr>
+                }
+                @if (board.Me is { Rank: > 0 } me && !board.Entries.Any(x => x.IsMe))
+                {
+                    <tr><td colspan="3">…</td></tr>
+                    <tr class="me"><td>#@me.Rank</td><td>@me.PlayerName</td><td>@DailyChallenge.FormatTime(me.Frames)</td></tr>
+                }
+            </table>
+        }
+        if (board?.Group is { } group)
+        {
+            <div class="small">@group.MemberCount members · code @group.Code
+                <button @onclick="@(() => Screen.CopyInvite(group.Code))">Copy invite link</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameScreen Screen { get; set; } = default!;
+}

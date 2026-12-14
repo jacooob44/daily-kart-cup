@@ -9,10 +9,11 @@ services:
     dockerfilePath: ./Api/Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    # Only redeploy when server code changes, not when you tweak the Unity game.
+    # Only redeploy when the server or browser game changes, not the Unity project.
     buildFilter:
       paths:
         - Api/**
+        - Web/**
         - Shared/**
         - Game/Assets/Scripts/Shared/**
     envVars:

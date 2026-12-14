@@ -1,0 +1,295 @@
+using DailyKartCup.Core;
+using DailyKartCup.Kart;
+using DailyKartCup.Web.Game;
+using DailyKartCup.Web.Online;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
+
+namespace DailyKartCup.Web.Components;
+
+/// <summary>
+/// The whole game screen. The 3D view is drawn by wwwroot/js/game.js (three.js); this
+/// component runs the race in C# and draws the HUD and menus on top as normal HTML.
+///
+/// Each animation frame, JavaScript calls <see cref="Tick"/> with the time that passed
+/// and the buttons held. We run as many fixed 1/60 s physics steps as fit in that time
+/// and send back where everything should be drawn. Fixed steps mean the kart drives
+/// the same at 30, 60 or 144 fps; smoothing between steps keeps the picture fluid.
+/// </summary>
+public partial class GameScreen : IAsyncDisposable
+{
+    [Inject] IJSRuntime JS { get; set; } = default!;
+    [Inject] NavigationManager Navigation { get; set; } = default!;
+    [Inject] LocalStore Store { get; set; } = default!;
+    [Inject] internal OnlineService Online { get; set; } = default!;
+
+    DailyChallenge daily = default!;
+    RaceSession race = default!;
+    IJSObjectReference? module;
+    DotNetObjectReference<GameScreen>? self;
+
+    double accumulator;
+    object? lastHud;
+    float alpha;
+    long friendGhostRunId;
+    bool submittedOnce;
+
+    // UI state
+    string nameInput = "";
+    internal string groupNameInput = "";
+    internal string boardTab = "world";
+    bool showBoard;
+    string? toast;
+    DateTime toastUntil;
+
+    protected override void OnInitialized()
+    {
+        daily = DailyChallenge.ForDate(DateTime.UtcNow);
+        race = new RaceSession(daily, Store);
+        race.LapFinished += OnLapFinished;
+        Online.Changed += OnOnlineChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        self = DotNetObjectReference.Create(this);
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/game.js");
+        var track = daily.Track;
+        await module.InvokeVoidAsync("start", self, new
+        {
+            points = track.Points.SelectMany(p => new[] { p.X, p.Z }).ToArray(),
+            halfWidth = track.HalfWidth,
+            barrierMargin = Track.BarrierMargin,
+            gates = track.Gates.Select(g => g.PointIndex).ToArray(),
+            corners = Scenery.Corners(track),
+            kerbWidth = KartBody.KerbWidth,
+            trees = Scenery.Trees(track),
+        });
+
+        await Online.StartAsync(daily.DateKey, ReadInviteCode());
+    }
+
+    /// <summary>Called by game.js every animation frame. Returns what to draw (see game.js for the layout).</summary>
+    [JSInvokable]
+    public float[] Tick(double dt, float throttle, float steer, bool drift, bool restart, bool toggleGhosts)
+    {
+        if (restart) race.Restart();
+        if (toggleGhosts) race.ToggleGhosts();
+
+        var input = new KartInputFrame { Throttle = throttle, Steer = steer, Drift = drift };
+
+        // Hold everything while the "pick a name" box is open.
+        if (Online.Status == OnlineStatus.NeedsName) dt = 0;
+
+        // Fixed steps. Cap the backlog so a stalled tab doesn't fast-forward the race.
+        accumulator = Math.Min(accumulator + dt, 0.25);
+        while (accumulator >= DailyChallenge.StepSeconds)
+        {
+            race.Step(input);
+            accumulator -= DailyChallenge.StepSeconds;
+        }
+        alpha = (float)(accumulator / DailyChallenge.StepSeconds);
+
+        // Smooth between the last two physics steps.
+        Vec2 position = Vec2.Lerp(race.PreviousPosition, race.Kart.Position, alpha);
+        float yaw = Angles.Lerp(race.PreviousYaw, race.Kart.Motion.Yaw, alpha);
+        var motion = race.Kart.Motion;
+        bool boostReady = motion.IsDrifting && motion.DriftTime >= daily.Kart.DriftBoostTime;
+
+        double ghostFrame = race.State switch
+        {
+            RaceState.Racing => race.Frame + alpha,
+            RaceState.Finished => race.LastFrames,
+            _ => 0,
+        };
+        bool showPb = race.PersonalBestGhost.TryGetPose(ghostFrame, out float px, out float pz, out float pyaw) && race.ShowGhosts;
+        bool showFriend = race.FriendGhost.TryGetPose(ghostFrame, out float fx, out float fz, out float fyaw) && race.ShowGhosts;
+
+        if (toast != null && DateTime.UtcNow > toastUntil) toast = null;
+
+        // Only redraw the HTML HUD when something on it changes. The timer and speed change
+        // every frame, so game.js writes those two numbers itself; that keeps each frame cheap.
+        var hud = (race.State, CountdownText, race.SplitsReached, ShowSplit, race.ShowGhosts,
+                   race.LapInvalid, ShowInvalidWarning, race.BestFrames, toast);
+        if (!hud.Equals(lastHud))
+        {
+            lastHud = hud;
+            StateHasChanged();
+        }
+
+        return
+        [
+            position.X, position.Z, yaw,                       // 0-2 kart
+            race.Kart.SpeedKmh,                                // 3
+            motion.IsDrifting ? motion.DriftDirection : 0,     // 4
+            boostReady ? 1 : 0,                                // 5
+            race.Kart.LastImpactSpeed,                         // 6
+            showPb ? 1 : 0, px, pz, pyaw,                      // 7-10 personal best ghost
+            showFriend ? 1 : 0, fx, fz, fyaw,                  // 11-14 friend ghost
+            (int)race.State,                                   // 15
+            race.State == RaceState.Countdown ? 1 : 0,         // 16 snap camera
+            race.State == RaceState.Finished ? race.LastFrames : race.Frame, // 17 timer
+            race.Kart.BeyondTrackLimits ? 1 : 0,               // 18 off the track right now
+        ];
+    }
+
+    // ---------- Race events ----------
+
+    void OnLapFinished(string ghost, bool personalBest)
+    {
+        // Upload new bests, and the first lap of a visit if the server doesn't have one yet.
+        // Laps deleted for track limits are never uploaded.
+        if (Online.Status != OnlineStatus.Ready || race.LapInvalid) return;
+        if (!personalBest && submittedOnce) return;
+        submittedOnce = true;
+        string toSend = personalBest ? ghost : race.StoredBestGhost() ?? ghost;
+        _ = Online.SubmitLapAsync(toSend);
+    }
+
+    void OnOnlineChanged()
+    {
+        _ = PickFriendGhostAsync();
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Whose ghost to race: preferably a friend who is a little faster than you,
+    /// otherwise the player just ahead of you on the world board.
+    /// </summary>
+    async Task PickFriendGhostAsync()
+    {
+        var candidates = Online.GroupBoards.Values
+            .SelectMany(b => b.Entries ?? [])
+            .Where(e => !e.IsMe && e.RunId > 0)
+            .ToList();
+        if (candidates.Count == 0)
+            candidates = (Online.GlobalBoard?.Entries ?? []).Where(e => !e.IsMe && e.RunId > 0).ToList();
+        if (candidates.Count == 0) return;
+
+        LeaderboardEntry? pick = race.BestFrames > 0
+            ? candidates.Where(e => e.Frames < race.BestFrames).OrderByDescending(e => e.Frames).FirstOrDefault()
+            : null;
+        pick ??= candidates.OrderBy(e => e.Frames).First();
+
+        if (pick.RunId == friendGhostRunId) return;
+        friendGhostRunId = pick.RunId;
+
+        var ghost = await Online.FetchGhostAsync(pick.RunId);
+        if (ghost != null && ghost.Ghost.Length > 0)
+            race.FriendGhost.SetLap(GhostCodec.FromBase64(ghost.Ghost), ghost.PlayerName);
+    }
+
+    // ---------- Buttons ----------
+
+    bool NameIsValid => nameInput.Trim().Length is >= 2 and <= 16;
+
+    async Task SubmitName()
+    {
+        if (NameIsValid && !Online.Busy) await Online.RegisterAsync(nameInput.Trim());
+    }
+
+    async Task NameKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SubmitName();
+    }
+
+    internal async Task CreateGroup()
+    {
+        string name = groupNameInput.Trim();
+        if (name.Length < 2) return;
+        var group = await Online.CreateGroupAsync(name);
+        if (group != null)
+        {
+            groupNameInput = "";
+            boardTab = group.Code;
+            await CopyInvite(group.Code);
+        }
+    }
+
+    internal async Task CopyInvite(string code)
+    {
+        await CopyText(InviteLink(code));
+        ShowToast("Invite link copied! Send it to your friends.");
+    }
+
+    async Task CopyResult()
+    {
+        string text = $"Daily Kart Cup #{daily.DayNumber} 🏁 {DailyChallenge.FormatTime(race.BestFrames)}";
+        if (Online.LastSubmit is { } s) text += $" · #{s.Rank} of {s.TotalPlayers}";
+        text += $"\n{BaseUrl()}";
+        await CopyText(text);
+        ShowToast("Result copied!");
+    }
+
+    async Task CopyText(string text)
+    {
+        if (module != null) await module.InvokeVoidAsync("copyText", text);
+    }
+
+    void ShowToast(string message)
+    {
+        toast = message;
+        toastUntil = DateTime.UtcNow.AddSeconds(3);
+    }
+
+    string BaseUrl() => Navigation.BaseUri.TrimEnd('/');
+    string InviteLink(string code) => $"{BaseUrl()}/?group={code}";
+
+    /// <summary>Read ?group=ABC123 from the page address.</summary>
+    string? ReadInviteCode()
+    {
+        var uri = new Uri(Navigation.Uri);
+        foreach (string part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] kv = part.Split('=', 2);
+            if (kv.Length == 2 && kv[0] == "group" && kv[1].Length > 0) return Uri.UnescapeDataString(kv[1]).ToUpperInvariant();
+        }
+        return null;
+    }
+
+    // ---------- HUD helpers ----------
+
+    static string Stars(int n) => new string('★', n) + new string('☆', 5 - n);
+
+    string Timer => DailyChallenge.FormatTime(race.State == RaceState.Finished ? race.LastFrames : race.Frame);
+
+    /// <summary>Flash the warning for a few seconds after the lap is invalidated.</summary>
+    bool ShowInvalidWarning => race.LapInvalid && race.State == RaceState.Racing &&
+                               race.Frame - race.InvalidAtFrame < 3 * DailyChallenge.StepsPerSecond;
+
+    bool ShowSplit => race.State == RaceState.Racing && race.Frame - race.LastSplitFrame < 3 * DailyChallenge.StepsPerSecond;
+
+    /// <summary>3-2-1 before the first lap, "Ready" before a restart, then "GO!" for a moment.</summary>
+    string? CountdownText
+    {
+        get
+        {
+            if (race.State == RaceState.Racing) return race.Frame < 40 ? "GO!" : null;
+            if (race.State != RaceState.Countdown) return null;
+            if (race.Attempts > 0) return "Ready";
+            float t = race.CountdownLeft;
+            return t > 1.6f ? "3" : t > 0.8f ? "2" : "1";
+        }
+    }
+
+    internal LeaderboardResponse? CurrentBoard =>
+        boardTab == "world" ? Online.GlobalBoard : Online.GroupBoards.GetValueOrDefault(boardTab);
+
+    public async ValueTask DisposeAsync()
+    {
+        Online.Changed -= OnOnlineChanged;
+        if (module != null)
+        {
+            try
+            {
+                await module.InvokeVoidAsync("stop");
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+        self?.Dispose();
+    }
+}

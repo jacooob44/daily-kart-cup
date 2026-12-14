@@ -48,16 +48,14 @@ You don't need to create any tables: the API does that itself the first time it 
 
 From now on, every push to `main` that touches the server code redeploys it automatically.
 
-## 3. Point the game at it
+## 3. Play
 
-In Unity, select the object with **Game Bootstrap** and set **Api Base Url** to your Render
-address, e.g. `https://daily-kart-cup-api.onrender.com` (no `/` at the end). Press Play: the
-corner should go from "Connecting…" to the name screen.
+The server also serves the browser game, so your Render address **is** the game: open
+`https://<your-address>` and race. Send that link to friends, or make a friends group in the
+game (Leaderboard → + Friends) to get an invite link.
 
-To let friends play, build for the web (File → Build Profiles → **Web** → Build) and upload
-the build folder as a zip to [itch.io](https://itch.io) as an HTML game ("This file will be
-played in the browser"). Put the itch.io page address in **Public Game Url** before building so
-invite links point there.
+(The optional Unity version in `Game/` can use the same server: set **Api Base Url** on
+Game Bootstrap to your Render address.)
 
 ## Good to know
 
@@ -73,9 +71,9 @@ invite links point there.
   including errors.
 - **Secrets.** `DATABASE_URL` lives only in Render's settings (Environment tab). If it ever
   leaks, reset the password in Neon (Roles → Reset password) and paste the new string into Render.
-- **CORS.** `render.yaml` allows the game to call the API from any website (`*`). That's fine for
-  a game among friends. To lock it down, set `Cors__AllowedOrigins__0` in Render to your game's
-  address, e.g. `https://*.itch.zone` (itch.io serves games from there).
+- **CORS.** The browser game is served by the API itself, so it needs no CORS. `render.yaml` still
+  allows other websites to call the API (`*`), for example a Unity build on itch.io. To lock it
+  down, set `Cors__AllowedOrigins__0` in Render to that address, e.g. `https://*.itch.zone`.
 - **"Insecure connection not allowed" in Unity** means the URL starts with `http://` and Unity
   blocks plain HTTP. Render's address is `https://`, so that won't happen online. For localhost,
   set Project Settings → Player → Other Settings → **Allow downloads over HTTP** to
