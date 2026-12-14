@@ -1,0 +1,36 @@
+name: CI
+
+# Runs on every push and pull request: builds the shared code + API and runs all tests.
+# (The Unity game itself isn't built here: that needs a Unity licence in CI.)
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore DailyKartCup.sln
+
+      - name: Build
+        run: dotnet build DailyKartCup.sln --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test DailyKartCup.sln --no-build --configuration Release --verbosity normal
+
+  python-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the track preview tool at least compiles
+        run: python -m py_compile tools/track_preview.py
