@@ -1,0 +1,49 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DailyKartCup.Shared", "Shared\DailyKartCup.Shared.csproj", "{81B2EA36-A888-47C9-8D41-C44F568FFBAE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Api", "Api", "{CFCB2A45-1808-4576-9B81-69653AF7B9A8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DailyKartCup.Api", "Api\DailyKartCup.Api\DailyKartCup.Api.csproj", "{A5E44BFF-6D7F-4542-B414-96BD50DEC46D}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{219460D4-2373-47A2-87D0-03E8B1A02552}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DailyKartCup.Tests", "Tests\DailyKartCup.Tests\DailyKartCup.Tests.csproj", "{41345E26-0FAA-44A4-B743-76AF8B0817B3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DailyKartCup.Api.Tests", "Tests\DailyKartCup.Api.Tests\DailyKartCup.Api.Tests.csproj", "{227FC6E5-5457-45AD-BB32-025CD15072FD}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{81B2EA36-A888-47C9-8D41-C44F568FFBAE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{81B2EA36-A888-47C9-8D41-C44F568FFBAE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{81B2EA36-A888-47C9-8D41-C44F568FFBAE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{81B2EA36-A888-47C9-8D41-C44F568FFBAE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A5E44BFF-6D7F-4542-B414-96BD50DEC46D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A5E44BFF-6D7F-4542-B414-96BD50DEC46D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A5E44BFF-6D7F-4542-B414-96BD50DEC46D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A5E44BFF-6D7F-4542-B414-96BD50DEC46D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{41345E26-0FAA-44A4-B743-76AF8B0817B3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{41345E26-0FAA-44A4-B743-76AF8B0817B3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{41345E26-0FAA-44A4-B743-76AF8B0817B3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{41345E26-0FAA-44A4-B743-76AF8B0817B3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{227FC6E5-5457-45AD-BB32-025CD15072FD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{227FC6E5-5457-45AD-BB32-025CD15072FD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{227FC6E5-5457-45AD-BB32-025CD15072FD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{227FC6E5-5457-45AD-BB32-025CD15072FD}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{A5E44BFF-6D7F-4542-B414-96BD50DEC46D} = {CFCB2A45-1808-4576-9B81-69653AF7B9A8}
+		{41345E26-0FAA-44A4-B743-76AF8B0817B3} = {219460D4-2373-47A2-87D0-03E8B1A02552}
+		{227FC6E5-5457-45AD-BB32-025CD15072FD} = {219460D4-2373-47A2-87D0-03E8B1A02552}
+	EndGlobalSection
+EndGlobal

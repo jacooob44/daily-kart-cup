@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using System.Linq;
+using DailyKartCup.Core;
+using Xunit;
+
+namespace DailyKartCup.Tests
+{
+    public class LapTests
+    {
+        readonly DailyChallenge daily = DailyChallenge.ForDate(DailyChallenge.FirstDay);
+
+        [Fact]
+        public void Tracker_HitsEveryCheckpointThenFinishes()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, 15f);
+            var tracker = new LapTracker(daily.Track);
+            var events = samples.Select(s => tracker.Step(s.Position)).Where(e => e != LapEvent.None).ToList();
+
+            Assert.Equal(new[] { LapEvent.Checkpoint, LapEvent.Checkpoint, LapEvent.Checkpoint, LapEvent.Finished }, events);
+            Assert.Equal(samples.Count - 1, tracker.FinishFrame);
+
+            // Lap time ≈ track length / speed.
+            float seconds = DailyChallenge.FramesToSeconds(tracker.FinishFrame);
+            Assert.InRange(seconds, daily.Track.Length / 15f - 1f, daily.Track.Length / 15f + 1f);
+        }
+
+        [Fact]
+        public void Validator_AcceptsALegalLap()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, daily.Kart.MaxSpeed * 0.9f, sideOffset: 2f);
+            var result = LapValidator.Validate(daily.Track, daily.Kart, samples);
+            Assert.True(result.IsValid, result.Reason);
+            Assert.Equal(samples.Count - 1, result.Frames);
+        }
+
+        [Fact]
+        public void Validator_AcceptsALapAfterGhostCompression()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, 18f);
+            var decoded = GhostCodec.Decode(GhostCodec.Encode(samples));
+            Assert.True(LapValidator.Validate(daily.Track, daily.Kart, decoded).IsValid);
+        }
+
+        [Theory]
+        [InlineData(12f)]
+        [InlineData(15f)]
+        [InlineData(18f)]
+        [InlineData(20f)]
+        [InlineData(21f)]
+        public void GameAndServer_AgreeOnTheFinishFrame(float speed)
+        {
+            // The game records rounded samples; the server decodes the upload.
+            // Both must find the finish on exactly the same step.
+            var samples = TestLaps.DriveCenterline(daily.Track, speed);
+            var decoded = GhostCodec.Decode(GhostCodec.Encode(samples));
+            var result = LapValidator.Validate(daily.Track, daily.Kart, decoded);
+            Assert.True(result.IsValid, result.Reason);
+            Assert.Equal(samples.Count - 1, result.Frames);
+        }
+
+        [Fact]
+        public void Validator_RejectsASpeedHack()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, daily.Kart.MaxSpeed * 2f);
+            var result = LapValidator.Validate(daily.Track, daily.Kart, samples);
+            Assert.False(result.IsValid);
+            Assert.Contains("too fast", result.Reason);
+        }
+
+        [Fact]
+        public void Validator_RejectsATeleport()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, 15f);
+            samples.RemoveRange(100, 300); // jump ahead
+            Assert.False(LapValidator.Validate(daily.Track, daily.Kart, samples).IsValid);
+        }
+
+        [Fact]
+        public void Validator_RejectsDrivingOffTheTrack()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, 15f, sideOffset: daily.Track.HalfWidth + 4f);
+            var result = LapValidator.Validate(daily.Track, daily.Kart, samples);
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void Validator_RejectsAnUnfinishedLap()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, 15f);
+            samples.RemoveRange(samples.Count - 20, 20);
+            var result = LapValidator.Validate(daily.Track, daily.Kart, samples);
+            Assert.False(result.IsValid);
+            Assert.Contains("finish", result.Reason);
+        }
+
+        [Fact]
+        public void Validator_RejectsSamplesAfterTheFinish()
+        {
+            var samples = TestLaps.DriveCenterline(daily.Track, 15f);
+            var last = samples[samples.Count - 1];
+            samples.Add(last);
+            Assert.False(LapValidator.Validate(daily.Track, daily.Kart, samples).IsValid);
+        }
+
+        [Fact]
+        public void GhostCodec_RoundTripsWithinACentimetre()
+        {
+            var samples = new List<GhostSample> { new GhostSample(12.345f, -98.761f, 271.5f), new GhostSample(-200f, 150f, 0f) };
+            var decoded = GhostCodec.Decode(GhostCodec.Encode(samples));
+            Assert.Equal(2, decoded.Count);
+            Assert.InRange(decoded[0].X, 12.34f, 12.36f);
+            Assert.InRange(decoded[0].Z, -98.77f, -98.75f);
+            Assert.InRange(decoded[0].Yaw, 271.49f, 271.51f);
+        }
+
+        [Fact]
+        public void GhostCodec_RejectsGarbage()
+        {
+            Assert.Throws<System.FormatException>(() => GhostCodec.Decode(new byte[] { 1, 2, 3, 4, 5, 6 }));
+        }
+    }
+}

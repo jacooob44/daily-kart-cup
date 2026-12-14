@@ -1,0 +1,18 @@
+# Normalise line endings so Windows and other machines agree
+* text=auto
+
+# Unity YAML files are text, keep LF endings
+*.unity     text eol=lf
+*.prefab    text eol=lf
+*.asset     text eol=lf
+*.meta      text eol=lf
+*.cs        text diff=csharp
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.psd binary
+*.fbx binary
+*.wav binary
+*.mp3 binary
+*.ogg binary

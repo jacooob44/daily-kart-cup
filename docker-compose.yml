@@ -1,0 +1,29 @@
+# Optional: run the API against a real PostgreSQL locally, like production.
+#   docker compose up --build
+# The API is then on http://localhost:5080
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: kart
+      POSTGRES_PASSWORD: kart
+      POSTGRES_DB: dailykartcup
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      dockerfile: Api/Dockerfile
+    depends_on:
+      - db
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__Provider: Postgres
+      ConnectionStrings__Default: Host=db;Database=dailykartcup;Username=kart;Password=kart
+      Cors__AllowedOrigins__0: http://localhost:8000
+    ports:
+      - "5080:8080"
+
+volumes:
+  pgdata:
