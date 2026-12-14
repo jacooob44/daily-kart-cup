@@ -66,7 +66,7 @@ namespace DailyKartCup.Core
                 MaxSpeed = Lerp(19f, 25f, speed),
                 Acceleration = Lerp(11f, 17f, accel),
                 Grip = Lerp(30f, 50f, grip),
-                TurnSpeed = Lerp(150f, 125f, speed), // faster karts turn a bit slower
+                TurnSpeed = Lerp(145f, 125f, speed), // faster karts turn a bit slower
                 DriftGrip = Lerp(5.5f, 3.8f, drift), // lower drift grip = bigger drift angle
                 DriftBoostSpeed = Lerp(4f, 6.5f, drift),
             };

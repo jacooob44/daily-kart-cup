@@ -60,7 +60,9 @@ namespace DailyKartCup.Kart
         public float CoastDeceleration = 6f;  // m/s lost per second with no throttle
 
         // Steering
-        public float TurnSpeed = 140f;        // degrees per second at full lock
+        public float TurnSpeed = 135f;        // degrees per second at full lock, at low speed
+        public float HighSpeedTurn = 0.3f;    // share of TurnSpeed left at top speed (tight corners need braking)
+        public float DriftHighSpeedTurn = 0.75f; // same, while drifting (drifting keeps you turning when fast)
         public float FullSteerSpeed = 6f;     // below this speed, steering is reduced
         public float SteerResponse = 900f;    // how fast turning ramps up/down (deg/s per s)
 
@@ -176,8 +178,7 @@ namespace DailyKartCup.Kart
                 turnAmount = steer;
             }
 
-            // A standing kart can't turn; steering grows with speed up to FullSteerSpeed.
-            float speedFactor = Clamp(Math.Abs(m.ForwardSpeed) / t.FullSteerSpeed, 0f, 1f);
+            float speedFactor = TurnFactor(Math.Abs(m.ForwardSpeed), m.IsDrifting, t);
             // When reversing, steering flips, just like a real car.
             float direction = m.ForwardSpeed >= 0f ? 1f : -1f;
 
@@ -198,6 +199,40 @@ namespace DailyKartCup.Kart
             m.ForwardSpeed = forward;
             m.LateralSpeed = lateral;
             return m;
+        }
+
+        /// <summary>
+        /// How much of TurnSpeed is available at this speed:
+        ///  - a standing kart can't turn, so it ramps up to FullSteerSpeed,
+        ///  - then it falls away towards HighSpeedTurn at top speed.
+        /// This is what makes corners different: sweepers are flat out, hairpins
+        /// need braking, and drifting lets you carry more speed through the middle ones.
+        /// </summary>
+        public static float TurnFactor(float speed, bool drifting, KartTuning t)
+        {
+            float lowSpeed = Clamp(speed / t.FullSteerSpeed, 0f, 1f);
+            float ratio = Clamp(speed / t.MaxSpeed, 0f, 1f);
+            float highSpeed = drifting ? t.DriftHighSpeedTurn : t.HighSpeedTurn;
+            // Square root: turning drops off quickly once you're going fast.
+            return lowSpeed * Lerp(1f, highSpeed, (float)Math.Sqrt(ratio));
+        }
+
+        /// <summary>
+        /// Roughly the fastest speed (m/s) at which this kart can follow a corner of the
+        /// given radius without drifting. Used to check tracks have fast and slow parts.
+        /// </summary>
+        public static float MaxCornerSpeed(float radius, KartTuning t)
+        {
+            // Find v where turning radius v / turnRate(v) equals the corner radius.
+            float lo = 0f, hi = t.MaxSpeed;
+            for (int i = 0; i < 30; i++)
+            {
+                float v = (lo + hi) * 0.5f;
+                float turnRate = t.TurnSpeed * TurnFactor(v, false, t) * (float)Math.PI / 180f;
+                if (turnRate > 1e-4f && v / turnRate <= radius) lo = v;
+                else hi = v;
+            }
+            return lo;
         }
 
         static KartMotion ApplyGrip(KartMotion m, KartTuning t, float dt)

@@ -46,15 +46,47 @@ def stars(n: int) -> str:
     return "*" * n + "." * (5 - n)
 
 
+# Corner tightness -> colour. Same thresholds as TrackGenerator.cs.
+SPEED_COLOURS = [
+    (22, "#dc2626", "hairpin: brake hard"),
+    (45, "#f97316", "tight: brake or drift"),
+    (150, "#eab308", "fast bend"),
+    (float("inf"), "#16a34a", "straight: flat out"),
+]
+
+
+def corner_radii(points: list[list[float]], window: int = 3) -> list[float]:
+    """Radius of the road's curve at each point (same maths as TrackGenerator.CornerRadii)."""
+    n = len(points)
+    radii = []
+    for i in range(n):
+        ax_, az = points[i][0] - points[i - window][0], points[i][1] - points[i - window][1]
+        bx, bz = points[(i + window) % n][0] - points[i][0], points[(i + window) % n][1] - points[i][1]
+        la, lb = math.hypot(ax_, az), math.hypot(bx, bz)
+        cos = max(-1.0, min(1.0, (ax_ * bx + az * bz) / (la * lb)))
+        angle = math.acos(cos)
+        radii.append((la + lb) / angle if angle > 1e-4 else float("inf"))
+    return radii
+
+
+def colour_for(radius: float) -> str:
+    return next(colour for limit, colour, _ in SPEED_COLOURS if radius <= limit)
+
+
 def draw_track(ax, daily: dict) -> None:
     track = daily["track"]
     kart = daily["kart"]
-    xs = [p[0] for p in track["points"]] + [track["points"][0][0]]
-    zs = [p[1] for p in track["points"]] + [track["points"][0][1]]
+    points = track["points"]
+    xs = [p[0] for p in points] + [points[0][0]]
+    zs = [p[1] for p in points] + [points[0][1]]
 
-    # Road drawn as a thick line roughly as wide as the real road at this scale.
-    ax.plot(xs, zs, color="#44474d", linewidth=6, solid_capstyle="round")
-    ax.plot(xs, zs, color="white", linewidth=0.6, linestyle=(0, (4, 4)))
+    # Road as a thick line, coloured by how tight each part is.
+    ax.plot(xs, zs, color="#44474d", linewidth=7, solid_capstyle="round")
+    radii = corner_radii(points)
+    for i in range(len(points)):
+        j = (i + 1) % len(points)
+        ax.plot([points[i][0], points[j][0]], [points[i][1], points[j][1]],
+                color=colour_for(radii[i]), linewidth=3, solid_capstyle="round")
 
     # Start line and checkpoints.
     for i, index in enumerate(track["gateIndices"]):
@@ -101,7 +133,9 @@ def main() -> None:
     for ax, daily in zip(axes.flat, dailies):
         draw_track(ax, daily)
 
-    fig.tight_layout()
+    legend = [plt.Line2D([0], [0], color=c, lw=4, label=label) for _, c, label in SPEED_COLOURS]
+    fig.legend(handles=legend, loc="lower center", ncol=4, frameon=False)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(args.out, dpi=120)
     print(f"Saved {args.out} ({len(dailies)} track{'s' if len(dailies) != 1 else ''})")
 

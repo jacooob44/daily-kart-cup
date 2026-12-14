@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using DailyKartCup.Core;
+using DailyKartCup.Kart;
 using Xunit;
 
 namespace DailyKartCup.Tests
@@ -31,7 +32,17 @@ namespace DailyKartCup.Tests
                 var daily = DailyChallenge.ForDate(DailyChallenge.FirstDay.AddDays(day));
                 var track = daily.Track;
 
-                Assert.InRange(track.Length, 400f, 1150f);
+                Assert.InRange(track.Length, TrackGenerator.MinLength - 5f, TrackGenerator.MaxLength + 5f);
+
+                // Every day must mix slow corners with at least one proper straight.
+                TrackGenerator.Describe(track.Points, track.Spacing, out int slowCorners, out float longestStraight);
+                Assert.True(slowCorners >= TrackGenerator.MinSlowCorners, $"day {day}: only {slowCorners} slow corners");
+                Assert.True(longestStraight >= TrackGenerator.MinLongestStraight, $"day {day}: longest straight {longestStraight} m");
+
+                // ...and the slowest corner really does force this day's kart to slow down.
+                float tightest = TrackGenerator.CornerRadii(track.Points, track.Spacing).Min();
+                Assert.True(tightest >= TrackGenerator.MinCornerRadius - 0.01f);
+                Assert.True(KartSimulation.MaxCornerSpeed(tightest, daily.Kart) < daily.Kart.MaxSpeed * 0.85f, $"day {day}: no braking needed");
                 Assert.Equal(TrackGenerator.CheckpointCount + 1, track.Gates.Length);
 
                 // Points should be evenly spaced, and the loop must close.

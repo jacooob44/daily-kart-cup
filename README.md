@@ -78,7 +78,7 @@ On the **Game Bootstrap** component you can set:
 dotnet test
 ```
 
-47 tests: kart physics, track generator (a whole year of tracks), lap checking and
+49 tests: kart physics, track generator (a whole year of tracks, each with a hairpin, slow corners and a long straight), lap checking and
 anti-cheat, ghost format, and the API end to end (sign-up, laps, leaderboards,
 groups, streaks) against a throwaway SQLite database with a fake clock.
 
@@ -90,6 +90,9 @@ pip install -r requirements.txt
 python track_preview.py                # today's track -> track.png
 python track_preview.py --days 9       # the last 9 days in a grid
 ```
+
+The road is coloured by corner speed: red hairpins, orange tight corners, yellow fast
+bends, green straights.
 
 ## How it works
 
@@ -103,16 +106,20 @@ today's track looks like and what counts as a finished lap.
 ### Today's challenge comes from the date
 
 `DailyChallenge.ForDate` hashes the date into a seed. `TrackGenerator` turns the seed into
-a smooth closed loop (random control points around a circle → Catmull-Rom spline →
-evenly spaced points), rejecting tracks with too-tight corners or roads that run too
-close together. The kart's stats and the names come from the same seed. We use our own
+a track: random points → convex hull (its long edges become straights) → edge midpoints
+pushed in or out (hairpins, chicanes, esses) → smooth centripetal Catmull-Rom curve →
+evenly spaced points. Tracks are rejected if a corner is too tight to drive, if roads
+overlap, or if they're boring: every track needs at least one hairpin, two slow corners
+and an 80 m straight. The kart's stats and the names come from the same seed. We use our own
 random number generator because `System.Random` differs between .NET and Unity.
 
 ### Handling
 
 `KartSimulation` is arcade physics written by hand rather than Unity wheel colliders:
 throttle and brake change forward speed, steering turns the kart, and grip turns sideways
-slide back into forward speed. Holding drift lowers grip so the kart slides; drifting for
+slide back into forward speed. The faster you go, the less the kart can turn, so wide
+bends are flat out, tight corners need braking, and drifting lets you carry speed
+through the corners in between. Holding drift lowers grip so the kart slides; drifting for
 0.8 s and letting go gives a speed boost. All the numbers are in `KartTuning` and can be
 tweaked live in the Inspector.
 

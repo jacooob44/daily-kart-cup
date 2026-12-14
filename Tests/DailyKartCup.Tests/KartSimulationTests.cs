@@ -78,6 +78,22 @@ namespace DailyKartCup.Tests
         }
 
         [Fact]
+        public void TightCorners_NeedBraking_ButWideOnesAreFlatOut()
+        {
+            Assert.True(KartSimulation.MaxCornerSpeed(12f, tuning) < tuning.MaxSpeed * 0.7f);
+            Assert.True(KartSimulation.MaxCornerSpeed(25f, tuning) < tuning.MaxSpeed);
+            Assert.Equal(tuning.MaxSpeed, KartSimulation.MaxCornerSpeed(60f, tuning), 1);
+        }
+
+        [Fact]
+        public void Drifting_TurnsFasterThanGrippingAtSpeed()
+        {
+            var grip = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 1 }, 0.6f);
+            var drift = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 1, Drift = true }, 0.6f);
+            Assert.True(drift.Yaw > grip.Yaw * 1.5f, $"drift yaw {drift.Yaw}, grip yaw {grip.Yaw}");
+        }
+
+        [Fact]
         public void SameInputs_GiveExactlyTheSameResult()
         {
             // This is what ghosts and server-side lap checks rely on.
