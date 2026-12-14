@@ -1,0 +1,27 @@
+# Render "Blueprint": tells https://render.com how to run the API.
+# In Render: New -> Blueprint -> pick this repository. See docs/HOSTING.md.
+services:
+  - type: web
+    name: daily-kart-cup-api
+    runtime: docker
+    plan: free
+    region: frankfurt   # close to Denmark; pick the same region as your Neon database
+    dockerfilePath: ./Api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    # Only redeploy when server code changes, not when you tweak the Unity game.
+    buildFilter:
+      paths:
+        - Api/**
+        - Shared/**
+        - Game/Assets/Scripts/Shared/**
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Paste the connection string from Neon (free PostgreSQL) when Render asks.
+      - key: DATABASE_URL
+        sync: false
+      # "*" lets the game call the API from any website (itch.io, your own page...).
+      # Later you can lock it down to your game's address, e.g. https://*.itch.zone
+      - key: Cors__AllowedOrigins__0
+        value: "*"

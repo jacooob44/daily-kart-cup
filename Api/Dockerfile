@@ -1,4 +1,5 @@
-# Builds the API into a small container image, for hosting on Fly.io, Render, Azure, etc.
+# Builds the API into a small container image, for hosting on Render (see render.yaml), Fly.io, Azure, etc.
+# Listens on port 8080, or on $PORT if the host sets one.
 # Run from the repository root:  docker build -f Api/Dockerfile -t daily-kart-cup-api .
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
@@ -10,6 +11,5 @@ RUN dotnet publish Api/DailyKartCup.Api/DailyKartCup.Api.csproj -c Release -o /a
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app
 COPY --from=build /app .
-ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "DailyKartCup.Api.dll"]

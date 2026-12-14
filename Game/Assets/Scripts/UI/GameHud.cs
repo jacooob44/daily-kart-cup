@@ -147,7 +147,9 @@ namespace DailyKartCup.UI
                         online.Streak > 0 ? $"Streak: {online.Streak} day{(online.Streak == 1 ? "" : "s")}" : "Finish a lap to start a streak", small);
                     break;
                 case OnlineStatus.Connecting:
-                    GUI.Label(new Rect(area.x + 14, area.y + 22, 280, 30), "Connecting…", label);
+                    // A free server that went to sleep needs up to a minute to wake up.
+                    string connecting = Time.realtimeSinceStartup > 6f ? "Waking up the server…" : "Connecting…";
+                    GUI.Label(new Rect(area.x + 14, area.y + 22, 280, 30), connecting, label);
                     break;
                 case OnlineStatus.NeedsName:
                     GUI.Label(new Rect(area.x + 14, area.y + 22, 280, 30), "Not signed in", label);

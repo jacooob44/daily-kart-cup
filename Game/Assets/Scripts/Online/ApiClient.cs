@@ -61,7 +61,8 @@ namespace DailyKartCup.Online
                     request.SetRequestHeader("Content-Type", "application/json");
                 }
                 if (!string.IsNullOrEmpty(Token)) request.SetRequestHeader(TokenHeader, Token);
-                request.timeout = 10;
+                // Free hosts put the server to sleep when nobody plays; waking it takes up to a minute.
+                request.timeout = 75;
 
                 yield return request.SendWebRequest();
 

@@ -32,14 +32,31 @@ tools/track_preview.py     Python: draws daily tracks from the API
 
 ### 1. The API (optional, needed for leaderboards)
 
-Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download).
+Pick **one** of these. Both put the API on http://localhost:5080.
+Check it works by opening http://localhost:5080/health in your browser: you should see `{"status":"ok"}`.
+
+**A. Quickest: .NET only (SQLite).** Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download).
+In PowerShell, from the repository folder:
 
 ```
 dotnet run --project Api/DailyKartCup.Api
 ```
 
-It listens on http://localhost:5080 and creates `dailykartcup.db` (SQLite) next to it.
-Check it works: http://localhost:5080/health
+It creates `dailykartcup.db` (a SQLite file) next to the project. Delete it to reset the leaderboards.
+
+**B. Like the real server: Docker + PostgreSQL.** Needs
+[Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Windows it asks to
+turn on WSL 2 the first time; say yes and restart). Start Docker Desktop, then:
+
+```
+docker compose up --build
+```
+
+The first run downloads PostgreSQL and .NET and takes a few minutes; later runs take seconds.
+Stop with **Ctrl+C**. Leaderboards survive restarts; `docker compose down -v` wipes them.
+
+Use A while coding the server (fast restarts, works with the Visual Studio / Rider debugger) and B
+to check things work against PostgreSQL before putting it online.
 
 ### 2. The game
 
@@ -56,7 +73,8 @@ machine). If Unity Hub refuses the `Game` folder, create a new **Universal 3D**
 project in Unity Hub and copy `Game/Assets/Scripts` into its `Assets` folder.
 
 On the **Game Bootstrap** component you can set:
-- **Api Base Url**: where the API is (default `http://localhost:5080`)
+- **Api Base Url**: where the API is (default `http://localhost:5080`; your Render address
+  like `https://daily-kart-cup-api.onrender.com` once it's online, no `/` at the end)
 - **Public Game Url**: your game's web address, used in invite links
 - **Override Date**: play another day's track, e.g. `2027-01-31` (handy for testing)
 
@@ -145,13 +163,17 @@ Picking a name creates a player and a secret token stored on your device. Groups
 6-letter code: "Invite friends" copies a link like `https://your-game/?group=K7QM2D`, and
 opening it joins the group automatically.
 
-## Hosting (when you're ready)
+## Putting it online (free)
 
-- **API**: `Api/Dockerfile` builds a container. Set `Database__Provider=Postgres`,
-  `ConnectionStrings__Default` and `Cors__AllowedOrigins__0` (your game's URL).
-  `docker compose up --build` runs it locally with PostgreSQL.
+Step-by-step guide: **[docs/HOSTING.md](docs/HOSTING.md)**. In short:
+
+- **API** on [Render](https://render.com) (free web service, built from `Api/Dockerfile` using
+  `render.yaml`). It sleeps after 15 minutes without players and takes up to a minute to wake;
+  the game shows "Waking up the server…" meanwhile.
+- **Database** on [Neon](https://neon.com) (free PostgreSQL that doesn't expire). The API reads
+  its address from `DATABASE_URL`.
 - **Game**: Unity → File → Build Profiles → **Web** → Build, then upload the folder to
-  itch.io (or any static host). Set **Api Base Url** to your hosted API first.
+  itch.io (or any static host). Set **Api Base Url** to your Render address first.
 
 ## Ideas for later
 
