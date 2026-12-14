@@ -29,6 +29,23 @@ public class ApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Root_ServesTheBrowserGame()
+    {
+        var response = await api.CreateClient().GetAsync("/");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("blazor.webassembly.js", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task UnknownApiAddress_IsAJson404_NotTheGamePage()
+    {
+        var response = await api.CreateClient().GetAsync("/api/does-not-exist");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ErrorBody>();
+        Assert.False(string.IsNullOrEmpty(body!.Error));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("x")]

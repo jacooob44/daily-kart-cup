@@ -1,0 +1,121 @@
+@* The HUD and menus, drawn as HTML on top of the 3D canvas. Logic is in GameScreen.razor.cs. *@
+
+<canvas id="view"></canvas>
+
+<div class="hud">
+    <section class="day-info panel">
+        <h1>Daily Kart Cup #@daily.DayNumber</h1>
+        <div>@daily.TrackName · @daily.Track.Length.ToString("0") m</div>
+        <div>Kart: <b>@daily.KartName</b></div>
+        <div class="stars">
+            <span title="Top speed">SPD @Stars(daily.Ratings.Speed)</span>
+            <span title="Acceleration">ACC @Stars(daily.Ratings.Acceleration)</span>
+            <span title="Grip">GRP @Stars(daily.Ratings.Grip)</span>
+            <span title="Drift">DRF @Stars(daily.Ratings.Drift)</span>
+        </div>
+    </section>
+
+    <section class="timer">
+        <div class="time">@Timer</div>
+        <div class="sub">
+            @if (race.BestFrames > 0) { <span>Best @DailyChallenge.FormatTime(race.BestFrames)</span> }
+            @if (race.State == RaceState.Racing) { <span>CP @race.SplitsReached/@race.CheckpointCount</span> }
+        </div>
+        @if (ShowSplit)
+        {
+            <div class="split @(race.LastSplitDeltaSeconds <= 0 ? "faster" : "slower")">
+                @(race.LastSplitDeltaSeconds <= 0 ? "-" : "+")@Math.Abs(race.LastSplitDeltaSeconds).ToString("0.000")
+            </div>
+        }
+    </section>
+
+    <section class="online panel">
+        @switch (Online.Status)
+        {
+            case OnlineStatus.Ready:
+                <div><b>@Online.PlayerName</b></div>
+                <div class="small">@(Online.Streak > 0 ? $"🔥 {Online.Streak} day streak" : "Race today to start a streak")</div>
+                <button @onclick="() => showBoard = !showBoard">@(showBoard ? "Hide" : "Leaderboard")</button>
+                break;
+            case OnlineStatus.Connecting:
+                <div>Connecting…</div>
+                <div class="small">A sleeping server can take up to a minute to wake up.</div>
+                break;
+            case OnlineStatus.NeedsName:
+                <div>Not signed in</div>
+                break;
+            case OnlineStatus.Offline:
+                <div>Offline</div>
+                <div class="small">Your times stay on this device.</div>
+                <button @onclick="Online.GoOnlineAsync">Go online</button>
+                break;
+        }
+    </section>
+
+    @if (CountdownText is { } countdown)
+    {
+        <div class="countdown">@countdown</div>
+    }
+
+    <div class="speed">@race.Kart.SpeedKmh.ToString("0") <small>km/h</small></div>
+
+    <div class="hints">
+        W/S or arrows: drive · A/D: steer · Space: drift (release for boost) · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")
+    </div>
+
+    <canvas id="minimap" width="220" height="220"></canvas>
+
+    @if (race.State == RaceState.Finished)
+    {
+        <section class="results panel">
+            <h2>Finish! @DailyChallenge.FormatTime(race.LastFrames)</h2>
+            <div>
+                @if (race.LastWasPersonalBest) { <span class="faster">New personal best!</span> }
+                else { <span>Your best today: @DailyChallenge.FormatTime(race.BestFrames)</span> }
+            </div>
+            <div class="small">
+                @if (Online.Submitting) { <span>Sending your lap…</span> }
+                else if (Online.LastSubmit is { } s) { <span>#@s.Rank of @s.TotalPlayers today (top @s.TopPercent.ToString("0")%)</span> }
+                else if (Online.Status != OnlineStatus.Ready) { <span>Play online to get on the leaderboard.</span> }
+            </div>
+            <div class="buttons">
+                <button @onclick="race.Restart">Race again (R)</button>
+                <button @onclick="CopyResult">Copy result</button>
+            </div>
+            @if (Online.Status == OnlineStatus.Ready) { <Leaderboard Screen="this" /> }
+        </section>
+    }
+    else if (showBoard && Online.Status == OnlineStatus.Ready)
+    {
+        <section class="results panel side">
+            <Leaderboard Screen="this" />
+        </section>
+    }
+
+    @if (Online.Status == OnlineStatus.NeedsName)
+    {
+        <div class="modal-backdrop">
+            <section class="modal panel">
+                <h2>Pick a racing name</h2>
+                <p class="small">It's shown on the leaderboard. No account or password needed.</p>
+                <input @bind="nameInput" @bind:event="oninput" @onkeydown="NameKeyDown" maxlength="16" placeholder="Your name" autofocus />
+                <div class="buttons">
+                    <button disabled="@(!NameIsValid || Online.Busy)" @onclick="SubmitName">@(Online.Busy ? "…" : "Let's race")</button>
+                    <button @onclick="Online.PlayOffline">Play offline</button>
+                </div>
+                @if (Online.LastError != null) { <p class="small error">@Online.LastError</p> }
+            </section>
+        </div>
+    }
+
+    @if (toast != null)
+    {
+        <div class="toast">@toast</div>
+    }
+
+    <div id="touch" class="touch">
+        <button data-key="left">◀</button><button data-key="right">▶</button>
+        <span class="spacer"></span>
+        <button data-key="drift">Drift</button><button data-key="brake">Brake</button><button data-key="gas">Gas</button>
+    </div>
+</div>

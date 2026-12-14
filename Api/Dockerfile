@@ -5,6 +5,7 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 COPY Shared/ Shared/
 COPY Game/Assets/Scripts/Shared/ Game/Assets/Scripts/Shared/
+COPY Web/ Web/
 COPY Api/ Api/
 RUN dotnet publish Api/DailyKartCup.Api/DailyKartCup.Api.csproj -c Release -o /app
 

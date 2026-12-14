@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!--
+    The browser version of the game, written in C# with Blazor WebAssembly.
+    Your C# code is compiled to run inside the browser, so it can use the exact same
+    game rules (track generator, kart physics, lap checks) as the server.
+    3D drawing is done by three.js in wwwroot/js/game.js.
+
+    You don't run this project on its own: the API project serves it, so
+    running the API project (see README) gives you the game at http://localhost:5080
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DailyKartCup.Web</RootNamespace>
+    <!-- Smaller download: we don't need culture data (all text is English, times are formatted by hand). -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <BlazorWebAssemblyLoadAllGlobalizationData>false</BlazorWebAssemblyLoadAllGlobalizationData>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="8.0.34" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Shared/DailyKartCup.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

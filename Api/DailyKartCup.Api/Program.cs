@@ -39,6 +39,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 // ----- Services -----
+// Compress responses (three.js and the game's own files) so the game loads faster.
+// Blazor's _framework files are already stored compressed, so they are left alone.
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DailyChallenges>();
 builder.Services.AddGameRateLimits(builder.Configuration);
@@ -79,16 +82,24 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+// The browser game: Blazor's files (_framework/...) and everything in Web/wwwroot.
+app.UseResponseCompression();
+app.UseBlazorFrameworkFiles();
+app.UseStaticFiles();
+
 app.UseCors();
 app.UseRateLimiter();
 
-app.MapGet("/", () => Results.Text("Daily Kart Cup API is running. Try /health or /api/daily."));
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapDailyEndpoints();
 app.MapPlayerEndpoints();
 app.MapRunEndpoints();
 app.MapLeaderboardEndpoints();
 app.MapGroupEndpoints();
+
+// Unknown /api addresses get a JSON 404; every other address shows the game.
+app.Map("/api/{**rest}", () => ApiErrors.NotFound("No such API endpoint."));
+app.MapFallbackToFile("index.html");
 
 app.Run();
 
