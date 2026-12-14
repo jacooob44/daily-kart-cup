@@ -16,6 +16,10 @@ namespace DailyKartCup.Web.Components;
 /// and the buttons held. We run as many fixed 1/60 s physics steps as fit in that time
 /// and send back where everything should be drawn. Fixed steps mean the kart drives
 /// the same at 30, 60 or 144 fps; smoothing between steps keeps the picture fluid.
+///
+/// game.js calls Tick through <see cref="GameInterop"/> ([JSExport]), which passes plain
+/// numbers straight across. The older [JSInvokable] route turns every call into JSON text
+/// and back, which is fine for button clicks but wasteful 60+ times a second.
 /// </summary>
 public partial class GameScreen : IAsyncDisposable
 {
@@ -56,6 +60,7 @@ public partial class GameScreen : IAsyncDisposable
         if (!firstRender) return;
 
         self = DotNetObjectReference.Create(this);
+        GameInterop.Current = this;
         module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/game.js");
         var track = daily.Track;
         await module.InvokeVoidAsync("start", self, new
@@ -72,9 +77,19 @@ public partial class GameScreen : IAsyncDisposable
         await Online.StartAsync(daily.DateKey, ReadInviteCode());
     }
 
+    // Filled in every frame and handed to JavaScript. Reusing one array means no garbage per frame.
+    readonly double[] frameOut = new double[21];
+
+    /// <summary>
+    /// Fallback for browsers where the fast route isn't available (see game.js).
+    /// Same as <see cref="Tick"/>, but goes through JSON.
+    /// </summary>
+    [JSInvokable("Tick")]
+    public double[] TickJson(double dt, float throttle, float steer, bool drift, bool restart, bool toggleGhosts) =>
+        Tick(dt, throttle, steer, drift, restart, toggleGhosts);
+
     /// <summary>Called by game.js every animation frame. Returns what to draw (see game.js for the layout).</summary>
-    [JSInvokable]
-    public float[] Tick(double dt, float throttle, float steer, bool drift, bool restart, bool toggleGhosts)
+    internal double[] Tick(double dt, float throttle, float steer, bool drift, bool restart, bool toggleGhosts)
     {
         if (restart) race.Restart();
         if (toggleGhosts) race.ToggleGhosts();
@@ -120,20 +135,21 @@ public partial class GameScreen : IAsyncDisposable
             StateHasChanged();
         }
 
-        return
-        [
-            position.X, position.Z, yaw,                       // 0-2 kart
-            race.Kart.SpeedKmh,                                // 3
-            motion.IsDrifting ? motion.DriftDirection : 0,     // 4
-            boostReady ? 1 : 0,                                // 5
-            race.Kart.LastImpactSpeed,                         // 6
-            showPb ? 1 : 0, px, pz, pyaw,                      // 7-10 personal best ghost
-            showFriend ? 1 : 0, fx, fz, fyaw,                  // 11-14 friend ghost
-            (int)race.State,                                   // 15
-            race.State == RaceState.Countdown ? 1 : 0,         // 16 snap camera
-            race.State == RaceState.Finished ? race.LastFrames : race.Frame, // 17 timer
-            race.Kart.BeyondTrackLimits ? 1 : 0,               // 18 off the track right now
-        ];
+        double[] o = frameOut;
+        o[0] = position.X; o[1] = position.Z; o[2] = yaw;              // kart
+        o[3] = race.Kart.SpeedKmh;
+        o[4] = motion.IsDrifting ? motion.DriftDirection : 0;
+        o[5] = boostReady ? 1 : 0;
+        o[6] = race.Kart.LastImpactSpeed;
+        o[7] = showPb ? 1 : 0; o[8] = px; o[9] = pz; o[10] = pyaw;      // personal best ghost
+        o[11] = showFriend ? 1 : 0; o[12] = fx; o[13] = fz; o[14] = fyaw; // friend ghost
+        o[15] = (int)race.State;
+        o[16] = race.State == RaceState.Countdown ? 1 : 0;              // snap camera
+        o[17] = race.State == RaceState.Finished ? race.LastFrames : race.Frame; // timer
+        o[18] = race.Kart.BeyondTrackLimits ? 1 : 0;                    // off the track right now
+        o[19] = motion.LateralSpeed;                                     // sliding sideways (m/s): skid marks, smoke
+        o[20] = race.Kart.InRunOff ? 1 : 0;                              // on grass/gravel: dust
+        return o;
     }
 
     // ---------- Race events ----------
@@ -280,6 +296,7 @@ public partial class GameScreen : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (GameInterop.Current == this) GameInterop.Current = null;
         Online.Changed -= OnOnlineChanged;
         if (module != null)
         {

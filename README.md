@@ -16,7 +16,12 @@ Web/DailyKartCup.Web/      The browser game (C#, Blazor WebAssembly + three.js).
   Game/                    Race logic: countdown, timing, splits, ghosts, saved bests
   Online/                  Talking to the API (players, laps, leaderboards, groups)
   Components/              The game screen: HUD, results, leaderboard, name entry (Razor)
-  wwwroot/js/game.js       3D drawing (three.js), keyboard / gamepad / touch input, minimap
+  wwwroot/js/               3D drawing with three.js:
+    game.js                frame loop, camera, shadows, automatic quality
+    world.js               sky, grass, track, barriers, start line, grandstand, trees
+    kart.js                kart models
+    effects.js             tyre smoke, dust, sparks, skid marks
+    input.js, minimap.js   keyboard / gamepad / touch input, the map in the corner
 Game/                      Unity 6 version of the game (optional, needs Unity)
   Assets/Scripts/
     Shared/                Game rules with NO Unity code: kart physics, track generator,

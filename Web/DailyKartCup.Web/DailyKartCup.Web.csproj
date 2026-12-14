@@ -17,6 +17,8 @@
     <!-- Smaller download: we don't need culture data (all text is English, times are formatted by hand). -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <BlazorWebAssemblyLoadAllGlobalizationData>false</BlazorWebAssemblyLoadAllGlobalizationData>
+    <!-- Needed by [JSExport] (fast calls from JavaScript into C#, see Components/GameInterop.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
