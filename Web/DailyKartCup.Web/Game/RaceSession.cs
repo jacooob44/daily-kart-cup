@@ -42,6 +42,15 @@ public sealed class RaceSession
     public int LastFrames { get; private set; }
     public bool LastWasPersonalBest { get; private set; }
 
+    /// <summary>
+    /// Track limits, like F1: once all four wheels go past the white line, this lap doesn't
+    /// count. You can keep driving, but the time isn't saved or sent to the leaderboard.
+    /// </summary>
+    public bool LapInvalid { get; private set; }
+
+    /// <summary>Race frame when the lap became invalid (for the warning flash).</summary>
+    public int InvalidAtFrame { get; private set; }
+
     /// <summary>Latest checkpoint compared with your best: negative = faster.</summary>
     public float LastSplitDeltaSeconds { get; private set; }
     /// <summary>Race frame when the split was shown (to fade it out after a while).</summary>
@@ -129,6 +138,7 @@ public sealed class RaceSession
     void Go()
     {
         State = RaceState.Racing;
+        LapInvalid = false;
         tracker = new LapTracker(Daily.Track);
         recording.Clear();
         Attempts++;
@@ -140,6 +150,12 @@ public sealed class RaceSession
         // Rounded exactly like the upload, so our finish frame matches the server's.
         var sample = GhostCodec.Round(new GhostSample(Kart.Position.X, Kart.Position.Z, Kart.Motion.Yaw));
         recording.Add(sample);
+
+        if (!LapInvalid && Kart.BeyondTrackLimits)
+        {
+            LapInvalid = true;
+            InvalidAtFrame = tracker.Frame + 1;
+        }
 
         switch (tracker.Step(sample.Position))
         {
@@ -167,6 +183,12 @@ public sealed class RaceSession
     {
         State = RaceState.Finished;
         LastFrames = tracker.FinishFrame;
+        if (LapInvalid)
+        {
+            // Deleted for track limits: nothing is saved or uploaded.
+            LastWasPersonalBest = false;
+            return;
+        }
         LastWasPersonalBest = BestFrames == 0 || LastFrames < BestFrames;
 
         string ghost = GhostCodec.ToBase64(recording);

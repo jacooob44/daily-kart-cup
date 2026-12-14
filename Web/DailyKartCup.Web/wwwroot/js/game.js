@@ -11,7 +11,7 @@
 import * as THREE from '../lib/three/three.module.min.js';
 
 const DEG = Math.PI / 180;
-const BARRIER_HEIGHT = 0.9;
+const BARRIER_HEIGHT = 1.1;
 const BARRIER_THICKNESS = 0.6;
 const COLORS = {
     sky: 0x9fd3ff,
@@ -34,6 +34,8 @@ let frameId = 0;
 // Opening the game with ?debug exposes the latest state as window.dkcDebug (for automated tests).
 let debug = null;
 let lastTime = 0;
+const SUN_OFFSET = new THREE.Vector3(30, 50, 20);
+const tmpTarget = new THREE.Vector3(), tmpDesired = new THREE.Vector3();
 const cam = { yaw: 0, pos: new THREE.Vector3(), fov: 62, shake: 0 };
 
 // ---------- Input ----------
@@ -161,37 +163,41 @@ function buildGround(points) {
     return { minX, maxX, minZ, maxZ };
 }
 
-/** A strip along the track between two distances from the centre line (negative = left). */
-function stripGeometry(points, from, to, y, vScale) {
+/**
+ * A strip along the track between two distances from the centre line (negative = left).
+ * `include(i)` can skip segments, e.g. kerbs only on corners.
+ */
+function stripGeometry(points, from, to, y, vScale, include = null) {
     const n = points.length;
-    const pos = new Float32Array((n + 1) * 2 * 3);
-    const uv = new Float32Array((n + 1) * 2 * 2);
-    const index = [];
-    for (let i = 0; i <= n; i++) {
-        const f = trackFrame(points, i % n);
-        const a = toThree(f.p.x + f.rx * from, f.p.z + f.rz * from, y);
-        const b = toThree(f.p.x + f.rx * to, f.p.z + f.rz * to, y);
-        pos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
-        uv.set([0, i * vScale, 1, i * vScale], i * 4);
-        if (i < n) {
-            const l0 = i * 2, r0 = l0 + 1, l1 = l0 + 2, r1 = l0 + 3;
-            index.push(l0, r0, l1, r0, r1, l1);
+    const pos = [], uv = [], index = [];
+    for (let i = 0; i < n; i++) {
+        if (include && !include(i)) continue;
+        const f0 = trackFrame(points, i), f1 = trackFrame(points, i + 1);
+        const base = pos.length / 3;
+        for (const [f, v] of [[f0, i * vScale], [f1, (i + 1) * vScale]]) {
+            const a = toThree(f.p.x + f.rx * from, f.p.z + f.rz * from, y);
+            const b = toThree(f.p.x + f.rx * to, f.p.z + f.rz * to, y);
+            pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+            uv.push(0, v, 1, v);
         }
+        index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(index);
     g.computeVertexNormals();
     return g;
 }
 
-function buildRoad(points, halfWidth, margin, spacing) {
-    const road = canvasTexture(256, (ctx, s) => {
-        speckle(ctx, s, '#45474d', ['#3d3f44', '#4f5157', '#55575d'], 4000);
-        ctx.fillStyle = '#e8e8e8';
-        ctx.fillRect(0, 0, s * 0.025, s);          // left edge line
-        ctx.fillRect(s * 0.975, 0, s * 0.025, s);  // right edge line
+function buildRoad(points, halfWidth, margin, spacing, corners, kerbWidth) {
+    // Asphalt with the white lines that mark the track limits.
+    const road = canvasTexture(512, (ctx, s) => {
+        speckle(ctx, s, '#43454b', ['#3b3d42', '#4d4f55', '#55575d'], 9000);
+        ctx.fillStyle = '#f4f4f4';
+        const line = s * 0.03;
+        ctx.fillRect(0, 0, line, s);
+        ctx.fillRect(s - line, 0, line, s);
     });
     road.repeat.set(1, 1);
     const mesh = new THREE.Mesh(
@@ -200,19 +206,58 @@ function buildRoad(points, halfWidth, margin, spacing) {
     mesh.receiveShadow = true;
     scene.add(mesh);
 
-    // Red/white kerbs between the road and the barriers.
+    const n = points.length;
+    const inCorner = i => corners[i] !== 0 || corners[(i + 1) % n] !== 0;
+
+    // Red and white kerbs just outside the white lines, on corners only.
     const kerb = canvasTexture(64, (ctx, s) => {
-        ctx.fillStyle = '#d92626'; ctx.fillRect(0, 0, s, s / 2);
-        ctx.fillStyle = '#f2f2f2'; ctx.fillRect(0, s / 2, s, s / 2);
+        ctx.fillStyle = '#d4202a'; ctx.fillRect(0, 0, s, s / 2);
+        ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, s / 2, s, s / 2);
     });
     kerb.repeat.set(1, 1);
+    const kerbMat = new THREE.MeshLambertMaterial({ map: kerb, side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
-        const from = side * halfWidth, to = side * (halfWidth + margin);
-        const k = new THREE.Mesh(
-            stripGeometry(points, Math.min(from, to), Math.max(from, to), 0.03, spacing / 2),
-            new THREE.MeshLambertMaterial({ map: kerb, side: THREE.DoubleSide }));
+        const a = side * halfWidth, b = side * (halfWidth + kerbWidth);
+        const k = new THREE.Mesh(stripGeometry(points, Math.min(a, b), Math.max(a, b), 0.035, spacing / 2, inCorner), kerbMat);
         k.receiveShadow = true;
         scene.add(k);
+    }
+
+    // Gravel traps on the outside of corners (the outside of a right-hander is on the left).
+    const gravel = canvasTexture(256, (ctx, s) => speckle(ctx, s, '#cdb78a', ['#bba57a', '#ddc99c', '#a89470', '#e6d6ae'], 9000));
+    gravel.repeat.set(1, 1);
+    const gravelMat = new THREE.MeshLambertMaterial({ map: gravel, side: THREE.DoubleSide });
+    for (const side of [-1, 1]) {
+        const outside = i => corners[i] === -side || corners[(i + 1) % n] === -side;
+        const a = side * (halfWidth + kerbWidth), b = side * (halfWidth + margin);
+        const g = new THREE.Mesh(stripGeometry(points, Math.min(a, b), Math.max(a, b), 0.015, spacing / 3, outside), gravelMat);
+        g.receiveShadow = true;
+        scene.add(g);
+    }
+}
+
+/** White grid boxes behind the start line, like an F1 starting grid. */
+function buildGrid(points, halfWidth) {
+    const mat = new THREE.MeshLambertMaterial({ color: 0xf4f4f4 });
+    const n = points.length;
+    for (let slot = 0; slot < 6; slot++) {
+        const back = 8 + slot * 8;                       // metres behind the line
+        const i = (n - Math.round(back / 2) + n) % n;    // points are 2 m apart
+        const f = trackFrame(points, i);
+        const across = (slot % 2 === 0 ? -1 : 1) * halfWidth * 0.45;
+        const group = new THREE.Group();
+        group.position.copy(toThree(f.p.x + f.rx * across, f.p.z + f.rz * across, 0.03));
+        group.rotation.y = -Math.atan2(f.fx, f.fz);
+        const bar = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.25), mat);
+        bar.rotation.x = -Math.PI / 2;
+        group.add(bar);
+        for (const x of [-1.15, 1.15]) {
+            const leg = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 1.2), mat);
+            leg.rotation.x = -Math.PI / 2;
+            leg.position.set(x, 0, 0.6);
+            group.add(leg);
+        }
+        scene.add(group);
     }
 }
 
@@ -220,7 +265,8 @@ function buildBarriers(points, halfWidth, margin) {
     const n = points.length;
     const inner = halfWidth + margin, outer = inner + BARRIER_THICKNESS;
     const pos = [], col = [];
-    const red = new THREE.Color(COLORS.red), white = new THREE.Color(COLORS.white);
+    // Alternating blue and white barrier blocks, like the soft barriers on F1 run-offs.
+    const red = new THREE.Color(0x1f4fbf), white = new THREE.Color(COLORS.white);
 
     const quad = (a, b, c, d, color) => {
         for (const v of [a, b, c, a, c, d]) {
@@ -373,7 +419,7 @@ function makeSparks() {
 }
 
 function placeKart(k, x, z, yaw) {
-    k.position.copy(toThree(x, z, 0));
+    k.position.set(x, 0, -z);
     k.rotation.y = -yaw * DEG;
 }
 
@@ -393,22 +439,26 @@ function setUpMinimap(points) {
     const oy = pad + ((size - pad * 2) - (maxZ - minZ) * scale) / 2;
     // Seen from above: +x to the right, +z up the screen.
     const map = (x, z) => [ox + (x - minX) * scale, oy + (maxZ - z) * scale];
-    return { ctx: canvas.getContext('2d'), size, map, points };
+    // The track never changes, so draw it once and copy it each frame.
+    const background = document.createElement('canvas');
+    background.width = background.height = size;
+    const bg = background.getContext('2d');
+    bg.lineJoin = 'round';
+    bg.beginPath();
+    points.forEach((p, i) => { const [x, y] = map(p.x, p.z); i ? bg.lineTo(x, y) : bg.moveTo(x, y); });
+    bg.closePath();
+    bg.strokeStyle = 'rgba(0,0,0,0.55)'; bg.lineWidth = 9; bg.stroke();
+    bg.strokeStyle = '#d8d8d8'; bg.lineWidth = 5; bg.stroke();
+    const [sx, sy] = map(points[0].x, points[0].z);
+    bg.fillStyle = '#111'; bg.fillRect(sx - 4, sy - 4, 8, 8);
+    return { ctx: canvas.getContext('2d'), size, map, background };
 }
 
 function drawMinimap(out) {
     if (!minimap) return;
-    const { ctx, size, map, points } = minimap;
+    const { ctx, size, map, background } = minimap;
     ctx.clearRect(0, 0, size, size);
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    points.forEach((p, i) => { const [x, y] = map(p.x, p.z); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.closePath();
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 9; ctx.stroke();
-    ctx.strokeStyle = '#d8d8d8'; ctx.lineWidth = 5; ctx.stroke();
-
-    const [sx, sy] = map(points[0].x, points[0].z);
-    ctx.fillStyle = '#111'; ctx.fillRect(sx - 4, sy - 4, 8, 8);
+    ctx.drawImage(background, 0, 0);
 
     const dot = (x, z, color, r) => {
         const [px, py] = map(x, z);
@@ -429,11 +479,14 @@ function frame(now) {
     lastTime = now;
 
     const c = readControls();
+    const t0 = performance.now();
     const out = dotnet.invokeMethod('Tick', dt, c.throttle, c.steer, c.drift, restartEdge, ghostsEdge);
+    const t1 = performance.now();
     restartEdge = ghostsEdge = false;
     if (debug) debug.state = out;
 
     const [x, z, yaw, speedKmh, driftDir, boostReady, impact] = out;
+    updateHudText(out[17], speedKmh);
     placeKart(kart, x, z, yaw);
     kart.rotation.z = driftDir * 0.06;            // lean into drifts
     const spin = (speedKmh / 3.6) * dt / 0.3;
@@ -458,11 +511,36 @@ function frame(now) {
     updateCamera(x, z, yaw, speedKmh, impact, out[16] === 1, dt);
 
     // Keep the shadow-casting light centred on the kart.
-    sun.position.copy(kart.position).add(new THREE.Vector3(30, 50, 20));
+    sun.position.copy(kart.position).add(SUN_OFFSET);
     sun.target.position.copy(kart.position);
 
     renderer.render(scene, camera);
     drawMinimap(out);
+    adaptQuality(dt);
+    if (debug) {
+        const t2 = performance.now();
+        debug.ms = debug.ms || { tick: 0, draw: 0, frames: 0 };
+        debug.ms.tick += t1 - t0; debug.ms.draw += t2 - t1; debug.ms.frames++;
+        debug.drawCalls = renderer.info.render.calls;
+    }
+}
+
+// The timer and speed change every frame, so we write them here instead of asking
+// Blazor to redraw the whole HUD 60 times a second.
+let timerEl = null, speedEl = null;
+function updateHudText(frames, speedKmh) {
+    timerEl = timerEl?.isConnected ? timerEl : document.getElementById('timer');
+    speedEl = speedEl?.isConnected ? speedEl : document.getElementById('speed');
+    if (timerEl) {
+        const ms = Math.round(frames * 1000 / 60);
+        const sec = Math.floor(ms / 1000) % 60, min = Math.floor(ms / 60000);
+        const text = `${min}:${String(sec).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+        if (timerEl.textContent !== text) timerEl.textContent = text;
+    }
+    if (speedEl) {
+        const text = String(Math.round(speedKmh));
+        if (speedEl.textContent !== text) speedEl.textContent = text;
+    }
 }
 
 function updateCamera(x, z, yaw, speedKmh, impact, snap, dt) {
@@ -472,9 +550,9 @@ function updateCamera(x, z, yaw, speedKmh, impact, snap, dt) {
     const delta = ((yaw - cam.yaw) % 360 + 540) % 360 - 180;
     cam.yaw += delta * (1 - Math.exp(-7 * dt));
 
-    const target = toThree(x, z, 0);
-    const back = toThree(-Math.sin(cam.yaw * DEG) * distance, -Math.cos(cam.yaw * DEG) * distance, height);
-    const desired = target.clone().add(back);
+    const target = tmpTarget.set(x, 0, -z);
+    const desired = tmpDesired.set(
+        x - Math.sin(cam.yaw * DEG) * distance, height, -(z - Math.cos(cam.yaw * DEG) * distance));
     if (snap) cam.pos.copy(desired);
     else cam.pos.lerp(desired, 1 - Math.exp(-14 * dt));
 
@@ -494,6 +572,34 @@ function updateCamera(x, z, yaw, speedKmh, impact, snap, dt) {
     }
 }
 
+// ---------- Automatic quality ----------
+// If the device can't keep up (under ~50 fps), draw fewer pixels; if it has room to spare,
+// go back up. On the lowest step shadows are switched off too. This keeps the game smooth
+// on old laptops and phones without a settings menu.
+const quality = { levels: [1, 0.85, 0.7, 0.55], level: 0, time: 0, frames: 0, maxRatio: 1, goodWindows: 0 };
+function applyQuality() {
+    renderer.setPixelRatio(quality.maxRatio * quality.levels[quality.level]);
+    const shadows = quality.level < quality.levels.length - 1;
+    if (renderer.shadowMap.enabled !== shadows) {
+        renderer.shadowMap.enabled = shadows;
+        scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
+    }
+    if (debug) debug.quality = quality.level;
+}
+function adaptQuality(dt) {
+    quality.time += dt;
+    quality.frames++;
+    if (quality.time < 2) return;
+    const fps = quality.frames / quality.time;
+    quality.time = quality.frames = 0;
+    // Step down quickly, but only step back up after 6 smooth seconds, so it doesn't flicker.
+    quality.goodWindows = fps > 58 ? quality.goodWindows + 1 : 0;
+    if (fps < 50 && quality.level < quality.levels.length - 1) quality.level++;
+    else if (quality.goodWindows >= 3 && quality.level > 0) { quality.level--; quality.goodWindows = 0; }
+    else return;
+    applyQuality();
+}
+
 function onResize() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -510,7 +616,8 @@ export function start(dotnetRef, track) {
 
     const canvas = document.getElementById('view');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    quality.maxRatio = Math.min(window.devicePixelRatio, 2);
+    renderer.setPixelRatio(quality.maxRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -518,17 +625,18 @@ export function start(dotnetRef, track) {
     scene.background = new THREE.Color(COLORS.sky);
     scene.fog = new THREE.Fog(COLORS.sky, 120, 420);
 
-    camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1000);
+    camera = new THREE.PerspectiveCamera(62, 1, 0.1, 450); // nothing past the fog is drawn
     scene.add(new THREE.HemisphereLight(0xdff2ff, 0x4a6b3a, 1.6));
     sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     const sc = sun.shadow.camera;
-    sc.left = sc.bottom = -40; sc.right = sc.top = 40; sc.near = 1; sc.far = 150;
+    sc.left = sc.bottom = -30; sc.right = sc.top = 30; sc.near = 1; sc.far = 150;
     scene.add(sun, sun.target);
 
     buildGround(points);
-    buildRoad(points, track.halfWidth, track.barrierMargin, spacing);
+    buildRoad(points, track.halfWidth, track.barrierMargin, spacing, track.corners, track.kerbWidth);
+    buildGrid(points, track.halfWidth);
     buildBarriers(points, track.halfWidth, track.barrierMargin);
     buildStartLine(points, track.halfWidth, track.barrierMargin);
     buildTrees(track.trees);

@@ -16,12 +16,20 @@
     </section>
 
     <section class="timer">
-        <div class="time">@Timer</div>
+        <div id="timer" class="time @(race.LapInvalid ? "invalid" : "")">@Timer</div>
         <div class="sub">
             @if (race.BestFrames > 0) { <span>Best @DailyChallenge.FormatTime(race.BestFrames)</span> }
             @if (race.State == RaceState.Racing) { <span>CP @race.SplitsReached/@race.CheckpointCount</span> }
         </div>
-        @if (ShowSplit)
+        @if (ShowInvalidWarning)
+        {
+            <div class="limits">TRACK LIMITS · LAP INVALID</div>
+        }
+        else if (race.LapInvalid && race.State == RaceState.Racing)
+        {
+            <div class="limits small-limits">Lap invalid · R to restart</div>
+        }
+        else if (ShowSplit)
         {
             <div class="split @(race.LastSplitDeltaSeconds <= 0 ? "faster" : "slower")">
                 @(race.LastSplitDeltaSeconds <= 0 ? "-" : "+")@Math.Abs(race.LastSplitDeltaSeconds).ToString("0.000")
@@ -57,10 +65,11 @@
         <div class="countdown">@countdown</div>
     }
 
-    <div class="speed">@race.Kart.SpeedKmh.ToString("0") <small>km/h</small></div>
+    <div class="speed"><span id="speed">0</span> <small>km/h</small></div>
 
     <div class="hints">
-        W/S or arrows: drive · A/D: steer · Space: drift (release for boost) · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")
+        W/S or arrows: drive · A/D: steer · Space: drift (release for boost) · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
+        Track limits: go fully past the white line and the lap is deleted.
     </div>
 
     <canvas id="minimap" width="220" height="220"></canvas>
@@ -68,13 +77,22 @@
     @if (race.State == RaceState.Finished)
     {
         <section class="results panel">
-            <h2>Finish! @DailyChallenge.FormatTime(race.LastFrames)</h2>
+            @if (race.LapInvalid)
+            {
+                <h2 class="slower">Lap deleted</h2>
+                <div>@DailyChallenge.FormatTime(race.LastFrames) doesn't count: all four wheels went past the white line.</div>
+            }
+            else
+            {
+                <h2>Finish! @DailyChallenge.FormatTime(race.LastFrames)</h2>
+            }
             <div>
                 @if (race.LastWasPersonalBest) { <span class="faster">New personal best!</span> }
-                else { <span>Your best today: @DailyChallenge.FormatTime(race.BestFrames)</span> }
+                else if (race.BestFrames > 0) { <span>Your best today: @DailyChallenge.FormatTime(race.BestFrames)</span> }
             </div>
             <div class="small">
-                @if (Online.Submitting) { <span>Sending your lap…</span> }
+                @if (race.LapInvalid) { <span>Stay inside the white lines (kerbs are fine).</span> }
+                else if (Online.Submitting) { <span>Sending your lap…</span> }
                 else if (Online.LastSubmit is { } s) { <span>#@s.Rank of @s.TotalPlayers today (top @s.TopPercent.ToString("0")%)</span> }
                 else if (Online.Status != OnlineStatus.Ready) { <span>Play online to get on the leaderboard.</span> }
             </div>

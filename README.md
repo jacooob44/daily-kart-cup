@@ -176,7 +176,12 @@ and a test drives full laps with a robot driver to prove they are accepted.
 
 The game uploads the lap's recorded positions (the ghost, ~6 bytes per step), not a time.
 The server decodes them and `LapValidator` checks the lap starts on the line, never moves
-faster than today's kart can, stays on the road, and crosses every checkpoint in order.
+faster than today's kart can, respects track limits, and crosses every checkpoint in order.
+
+**Track limits, like F1:** the white lines are the edge of the track. Riding the kerbs is
+fine, but once all four wheels are past the line the lap is deleted (the game shows
+"TRACK LIMITS · LAP INVALID" and the server would reject it anyway). Beyond the kerbs are
+grass and gravel traps that slow you down, then the barriers.
 The server then counts the steps itself. Speed hacks, teleports and edited times are
 rejected. (A perfect bot driving legally can't be detected this way.)
 

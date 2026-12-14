@@ -22,7 +22,7 @@ namespace DailyKartCup.Core
     /// takes the recorded positions (the ghost) and checks that:
     ///   - the lap starts on the start line,
     ///   - the kart never moves faster than the kart of the day can go,
-    ///   - the kart always stays on the road (no shortcuts through barriers),
+    ///   - the kart respects track limits: it never goes fully past the white lines,
     ///   - every checkpoint is crossed in order, and the lap ends right at the finish.
     /// The lap time is then simply the number of recorded steps.
     ///
@@ -34,7 +34,8 @@ namespace DailyKartCup.Core
         /// <summary>Extra room for bumps against barriers and rounding.</summary>
         public const float SpeedToleranceMetresPerSecond = 4f;
         public const float StartTolerance = 4f;
-        public const float OffTrackTolerance = 1.5f;
+        /// <summary>Room for the 1 cm rounding of recorded positions. The game itself is stricter.</summary>
+        public const float TrackLimitTolerance = 0.05f;
 
         public static LapValidationResult Validate(Track track, KartTuning kart, IReadOnlyList<GhostSample> samples)
         {
@@ -47,7 +48,7 @@ namespace DailyKartCup.Core
                 return LapValidationResult.Fail("Lap does not start on the start line.");
 
             float maxStep = (kart.MaxSpeed + kart.DriftBoostSpeed + SpeedToleranceMetresPerSecond) * DailyChallenge.StepSeconds;
-            float maxOffset = track.HalfWidth + Track.BarrierMargin + OffTrackTolerance;
+            float maxOffset = track.TrackLimit + TrackLimitTolerance;
             var tracker = new LapTracker(track);
 
             for (int i = 0; i < samples.Count; i++)
@@ -58,7 +59,7 @@ namespace DailyKartCup.Core
                     return LapValidationResult.Fail($"Kart moved too fast at step {i}.");
 
                 if (track.DistanceToCenterline(p) > maxOffset)
-                    return LapValidationResult.Fail($"Kart left the track at step {i}.");
+                    return LapValidationResult.Fail($"Track limits: all four wheels past the white line at step {i}.");
 
                 LapEvent e = tracker.Step(p);
                 if (e == LapEvent.Finished && i != samples.Count - 1)

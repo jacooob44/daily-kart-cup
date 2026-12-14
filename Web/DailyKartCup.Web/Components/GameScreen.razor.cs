@@ -30,6 +30,7 @@ public partial class GameScreen : IAsyncDisposable
     DotNetObjectReference<GameScreen>? self;
 
     double accumulator;
+    object? lastHud;
     float alpha;
     long friendGhostRunId;
     bool submittedOnce;
@@ -63,6 +64,8 @@ public partial class GameScreen : IAsyncDisposable
             halfWidth = track.HalfWidth,
             barrierMargin = Track.BarrierMargin,
             gates = track.Gates.Select(g => g.PointIndex).ToArray(),
+            corners = Scenery.Corners(track),
+            kerbWidth = KartBody.KerbWidth,
             trees = Scenery.Trees(track),
         });
 
@@ -106,7 +109,16 @@ public partial class GameScreen : IAsyncDisposable
         bool showFriend = race.FriendGhost.TryGetPose(ghostFrame, out float fx, out float fz, out float fyaw) && race.ShowGhosts;
 
         if (toast != null && DateTime.UtcNow > toastUntil) toast = null;
-        StateHasChanged(); // HUD: timer, speed, countdown
+
+        // Only redraw the HTML HUD when something on it changes. The timer and speed change
+        // every frame, so game.js writes those two numbers itself; that keeps each frame cheap.
+        var hud = (race.State, CountdownText, race.SplitsReached, ShowSplit, race.ShowGhosts,
+                   race.LapInvalid, ShowInvalidWarning, race.BestFrames, toast);
+        if (!hud.Equals(lastHud))
+        {
+            lastHud = hud;
+            StateHasChanged();
+        }
 
         return
         [
@@ -119,6 +131,8 @@ public partial class GameScreen : IAsyncDisposable
             showFriend ? 1 : 0, fx, fz, fyaw,                  // 11-14 friend ghost
             (int)race.State,                                   // 15
             race.State == RaceState.Countdown ? 1 : 0,         // 16 snap camera
+            race.State == RaceState.Finished ? race.LastFrames : race.Frame, // 17 timer
+            race.Kart.BeyondTrackLimits ? 1 : 0,               // 18 off the track right now
         ];
     }
 
@@ -127,7 +141,8 @@ public partial class GameScreen : IAsyncDisposable
     void OnLapFinished(string ghost, bool personalBest)
     {
         // Upload new bests, and the first lap of a visit if the server doesn't have one yet.
-        if (Online.Status != OnlineStatus.Ready) return;
+        // Laps deleted for track limits are never uploaded.
+        if (Online.Status != OnlineStatus.Ready || race.LapInvalid) return;
         if (!personalBest && submittedOnce) return;
         submittedOnce = true;
         string toSend = personalBest ? ghost : race.StoredBestGhost() ?? ghost;
@@ -240,6 +255,10 @@ public partial class GameScreen : IAsyncDisposable
     static string Stars(int n) => new string('★', n) + new string('☆', 5 - n);
 
     string Timer => DailyChallenge.FormatTime(race.State == RaceState.Finished ? race.LastFrames : race.Frame);
+
+    /// <summary>Flash the warning for a few seconds after the lap is invalidated.</summary>
+    bool ShowInvalidWarning => race.LapInvalid && race.State == RaceState.Racing &&
+                               race.Frame - race.InvalidAtFrame < 3 * DailyChallenge.StepsPerSecond;
 
     bool ShowSplit => race.State == RaceState.Racing && race.Frame - race.LastSplitFrame < 3 * DailyChallenge.StepsPerSecond;
 

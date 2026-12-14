@@ -51,6 +51,42 @@ namespace DailyKartCup.Tests
             Assert.True(body.SpeedKmh < 5f, $"Still going {body.SpeedKmh} km/h into the wall.");
         }
 
+        [Fact]
+        public void Gravel_and_grass_slow_the_kart_down()
+        {
+            var day = DailyChallenge.ForDate(DailyChallenge.FirstDay);
+            float onRoad = TopSpeedAt(day, 0f);
+            float inRunOff = TopSpeedAt(day, day.Track.HalfWidth + 2.5f);
+
+            Assert.True(inRunOff < onRoad * 0.75f, $"Run-off {inRunOff} m/s vs road {onRoad} m/s.");
+        }
+
+        [Fact]
+        public void Going_past_the_white_line_counts_as_track_limits()
+        {
+            var day = DailyChallenge.ForDate(DailyChallenge.FirstDay);
+            var body = new KartBody(day.Track);
+            body.Step(default, day.Kart, Dt);
+            Assert.False(body.BeyondTrackLimits);
+
+            body.Position += Vec2.FromYawDegrees(body.Motion.Yaw).Right * (day.Track.HalfWidth + 1f);
+            body.Step(default, day.Kart, Dt);
+            Assert.True(body.BeyondTrackLimits);
+        }
+
+        /// <summary>Holds the kart at a sideways offset from the start line and floors it for 4 s.</summary>
+        static float TopSpeedAt(DailyChallenge day, float offset)
+        {
+            var body = new KartBody(day.Track);
+            Vec2 start = body.Position + Vec2.FromYawDegrees(body.Motion.Yaw).Right * offset;
+            for (int i = 0; i < 4 * DailyChallenge.StepsPerSecond; i++)
+            {
+                body.Position = start; // stay put so the road doesn't curve away underneath
+                body.Step(new KartInputFrame { Throttle = 1f }, day.Kart, Dt);
+            }
+            return body.Motion.ForwardSpeed;
+        }
+
         [Theory]
         [InlineData(0)]
         [InlineData(1)]

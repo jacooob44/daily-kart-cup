@@ -21,7 +21,14 @@ namespace DailyKartCup.Core
     /// </summary>
     public sealed class Track
     {
-        public const float BarrierMargin = 0.5f;
+        /// <summary>
+        /// Run-off: metres between the white line at the road's edge and the barrier.
+        /// Like a real circuit, you can drive there, but it doesn't count (see TrackLimit).
+        /// </summary>
+        public const float BarrierMargin = 4f;
+
+        /// <summary>Half the kart's width. Used for track limits: a kart is "off" once all four wheels are past the line.</summary>
+        public const float KartHalfWidth = 0.75f;
 
         public int Seed { get; }
         public float Width { get; }
@@ -32,6 +39,13 @@ namespace DailyKartCup.Core
         public int Count => Points.Length;
         public float Length => Points.Length * Spacing;
         public float HalfWidth => Width * 0.5f;
+
+        /// <summary>
+        /// Track limits, like Formula 1: the white lines are the edge of the track. Once the
+        /// kart's centre is this far from the centre line, all four wheels are past the line
+        /// and the lap doesn't count.
+        /// </summary>
+        public float TrackLimit => HalfWidth + KartHalfWidth;
 
         public Vec2 StartPosition => Points[0];
         public float StartYawDegrees => Direction(0).YawDegrees;

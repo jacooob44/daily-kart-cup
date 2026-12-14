@@ -76,6 +76,14 @@ input {
 .timer .time { font-size: 52px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .timer .sub { font-size: 16px; display: flex; gap: 16px; justify-content: center; }
 .timer .split { font-size: 30px; font-weight: 800; margin-top: 4px; }
+.timer .time.invalid { color: #ff7a6b; text-decoration: line-through; text-decoration-thickness: 4px; }
+.timer .limits {
+    margin-top: 6px; padding: 6px 14px; border-radius: 8px;
+    background: #d92626; font-weight: 800; letter-spacing: 1px; font-size: 20px;
+    animation: flash 0.5s steps(2) infinite;
+}
+.timer .small-limits { background: rgba(217, 38, 38, 0.7); font-size: 14px; animation: none; letter-spacing: 0; }
+@keyframes flash { 50% { opacity: 0.55; } }
 
 .online { position: absolute; top: 16px; right: 16px; min-width: 200px; text-align: right; }
 

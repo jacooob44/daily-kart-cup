@@ -19,6 +19,12 @@ namespace DailyKartCup.Kart
         /// <summary>Share of speed lost per second while scraping along a barrier.</summary>
         public const float WallFriction = 1.5f;
 
+        /// <summary>Share of speed lost per second on the grass or gravel beyond the kerbs.</summary>
+        public const float RunOffDrag = 1.4f;
+
+        /// <summary>Kerbs: this far past the white line is still kerb (bumpy but grippy), then run-off.</summary>
+        public const float KerbWidth = 1f;
+
         readonly Track track;
         int nearest;
 
@@ -30,6 +36,15 @@ namespace DailyKartCup.Kart
 
         /// <summary>How fast the kart hit the barrier (m/s into the wall), for sounds and shakes.</summary>
         public float LastImpactSpeed { get; private set; }
+
+        /// <summary>Distance from the kart's centre to the centre line after the last step.</summary>
+        public float DistanceFromCenter { get; private set; }
+
+        /// <summary>True when all four wheels are past the white line (the lap won't count).</summary>
+        public bool BeyondTrackLimits => DistanceFromCenter > track.TrackLimit;
+
+        /// <summary>True when on the grass or gravel beyond the kerbs (slows the kart down).</summary>
+        public bool InRunOff => DistanceFromCenter > track.HalfWidth + KerbWidth;
 
         public float SpeedKmh => (float)Math.Sqrt(Motion.ForwardSpeed * Motion.ForwardSpeed + Motion.LateralSpeed * Motion.LateralSpeed) * 3.6f;
 
@@ -48,6 +63,7 @@ namespace DailyKartCup.Kart
             Position = track.StartPosition;
             Motion = new KartMotion { Yaw = track.StartYawDegrees };
             nearest = 0;
+            DistanceFromCenter = 0f;
             HitWall = false;
             LastImpactSpeed = 0f;
         }
@@ -67,12 +83,24 @@ namespace DailyKartCup.Kart
             Vec2 closest = ClosestCenterlinePoint(Position);
             Vec2 offset = Position - closest;
             float distance = offset.Length;
+            DistanceFromCenter = distance;
+
+            // Grass and gravel slow you down, like a gravel trap.
+            if (InRunOff)
+            {
+                float drag = (float)Math.Exp(-RunOffDrag * dt);
+                Motion.ForwardSpeed *= drag;
+                Motion.LateralSpeed *= drag;
+                velocity *= drag;
+            }
+
             if (distance <= Limit || distance < 1e-5f) return;
 
             // Outside the barrier: put the kart back against it, cancel the part of the
             // velocity going into the wall, and slow down a little for scraping along it.
             Vec2 normal = offset * (1f / distance);
             Position = closest + normal * Limit;
+            DistanceFromCenter = Limit;
 
             float intoWall = Vec2.Dot(velocity, normal);
             if (intoWall > 0f)

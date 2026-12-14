@@ -26,6 +26,32 @@ public static class Scenery
         return trees.ToArray();
     }
 
+    /// <summary>
+    /// For each track point: +1 in a right-hand corner, -1 in a left-hander, 0 on a straight.
+    /// game.js puts kerbs on corners and gravel traps on their outside, like a real circuit.
+    /// </summary>
+    public static float[] Corners(Track track)
+    {
+        const float CornerRadius = 60f;  // tighter than this gets kerbs
+        const int Spread = 4;            // start kerbs a little before the corner and end a little after
+        int n = track.Count;
+        float[] radii = TrackGenerator.CornerRadii(track.Points, track.Spacing);
+        var raw = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            if (radii[i] > CornerRadius) continue;
+            // Which way does the road bend? Cross product of the direction before and after.
+            float cross = Vec2.Cross(track.Direction(i - 3), track.Direction(i + 3));
+            raw[i] = cross < 0f ? 1f : -1f;
+        }
+
+        var corners = new float[n];
+        for (int i = 0; i < n; i++)
+            for (int k = -Spread; k <= Spread; k++)
+                if (raw[track.Wrap(i + k)] != 0f) { corners[i] = raw[track.Wrap(i + k)]; break; }
+        return corners;
+    }
+
     public static void Bounds(Track track, out Vec2 min, out Vec2 max)
     {
         min = new Vec2(float.MaxValue, float.MaxValue);
