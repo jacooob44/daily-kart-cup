@@ -27,15 +27,16 @@
         }
         else
         {
+            int leader = board.Entries[0].Frames;
             <table>
                 @foreach (var e in board.Entries)
                 {
-                    <tr class="@(e.IsMe ? "me" : "")"><td>#@e.Rank</td><td>@e.PlayerName</td><td>@DailyChallenge.FormatTime(e.Frames)</td></tr>
+                    <tr class="@(e.IsMe ? "me" : "")"><td>#@e.Rank</td><td>@e.PlayerName</td><td>@DailyChallenge.FormatTime(e.Frames)</td><td class="gap">@GapToLeader(e.Frames, leader)</td></tr>
                 }
                 @if (board.Me is { Rank: > 0 } me && !board.Entries.Any(x => x.IsMe))
                 {
-                    <tr><td colspan="3">…</td></tr>
-                    <tr class="me"><td>#@me.Rank</td><td>@me.PlayerName</td><td>@DailyChallenge.FormatTime(me.Frames)</td></tr>
+                    <tr><td colspan="4">…</td></tr>
+                    <tr class="me"><td>#@me.Rank</td><td>@me.PlayerName</td><td>@DailyChallenge.FormatTime(me.Frames)</td><td class="gap">@GapToLeader(me.Frames, leader)</td></tr>
                 }
             </table>
         }
@@ -50,4 +51,8 @@
 
 @code {
     [Parameter, EditorRequired] public GameScreen Screen { get; set; } = default!;
+
+    /// <summary>"+1.234" behind the fastest lap, like a timing screen. Empty for the leader.</summary>
+    static string GapToLeader(int frames, int leader) =>
+        frames > leader ? "+" + DailyChallenge.FramesToSeconds(frames - leader).ToString("0.000") : "";
 }

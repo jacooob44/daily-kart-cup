@@ -144,5 +144,34 @@ namespace DailyKartCup.Tests
         {
             Assert.Throws<System.FormatException>(() => GhostCodec.Decode(new byte[] { 1, 2, 3, 4, 5, 6 }));
         }
+
+        [Fact]
+        public void LapProgress_CountsMetresAlongTheTrack()
+        {
+            var track = DailyChallenge.ForDate(DailyChallenge.FirstDay).Track;
+            var lap = TestLaps.DriveCenterline(track, 15f);
+            var progress = new LapProgress(track);
+            float metres = 0f;
+            foreach (var s in lap) metres = progress.Step(s.Position);
+            // One full lap, give or take a step.
+            Assert.InRange(metres, track.Length - 1f, track.Length + 1f);
+        }
+
+        [Fact]
+        public void LapTimeline_GivesTheLiveGapToAGhost()
+        {
+            var track = DailyChallenge.ForDate(DailyChallenge.FirstDay).Track;
+            var slow = TestLaps.DriveCenterline(track, 10f);
+            var fast = TestLaps.DriveCenterline(track, 12f);
+            var ghost = LapTimeline.FromPositions(track, fast.ConvertAll(s => s.Position));
+
+            // Halfway round, the slow lap is behind the fast ghost by the difference in time taken.
+            float half = track.Length / 2f;
+            float slowFrame = half / 10f * DailyChallenge.StepsPerSecond;
+            float fastFrame = half / 12f * DailyChallenge.StepsPerSecond;
+            Assert.InRange(ghost.FrameAt(half), fastFrame - 1.5f, fastFrame + 1.5f);
+            float gapSeconds = (slowFrame - ghost.FrameAt(half)) * DailyChallenge.StepSeconds;
+            Assert.InRange(gapSeconds, half / 10f - half / 12f - 0.05f, half / 10f - half / 12f + 0.05f);
+        }
     }
 }

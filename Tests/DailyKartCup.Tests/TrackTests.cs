@@ -34,21 +34,54 @@ namespace DailyKartCup.Tests
 
                 Assert.InRange(track.Length, TrackGenerator.MinLength - 5f, TrackGenerator.MaxLength + 5f);
 
-                // Every day must mix slow corners with at least one proper straight.
+                // Every day must have slow corners, one decent straight but no endless ones.
                 TrackGenerator.Describe(track.Points, track.Spacing, out int slowCorners, out float longestStraight);
                 Assert.True(slowCorners >= TrackGenerator.MinSlowCorners, $"day {day}: only {slowCorners} slow corners");
-                Assert.True(longestStraight >= TrackGenerator.MinLongestStraight, $"day {day}: longest straight {longestStraight} m");
+                Assert.InRange(longestStraight, TrackGenerator.MinLongestStraight, TrackGenerator.MaxLongestStraight);
+
+                // "Just hold W" must not work: with a standard kart, at most half the lap is
+                // flat out and you have to brake hard at least 5 times.
+                var profile = new SpeedProfile(track, new KartTuning());
+                Assert.True(profile.FlatOutShare <= TrackGenerator.MaxFlatOutShare, $"day {day}: {profile.FlatOutShare:P0} flat out");
+                Assert.True(profile.BrakingZones >= TrackGenerator.MinBrakingZones, $"day {day}: {profile.BrakingZones} braking zones");
 
                 // ...and the slowest corner really does force this day's kart to slow down.
                 float tightest = TrackGenerator.CornerRadii(track.Points, track.Spacing).Min();
                 Assert.True(tightest >= TrackGenerator.MinCornerRadius - 0.01f);
-                Assert.True(KartSimulation.MaxCornerSpeed(tightest, daily.Kart) < daily.Kart.MaxSpeed * 0.85f, $"day {day}: no braking needed");
+                Assert.True(KartSimulation.MaxCornerSpeed(tightest, daily.Kart) < daily.Kart.MaxSpeed * 0.7f, $"day {day}: no hairpin");
                 Assert.Equal(TrackGenerator.CheckpointCount + 1, track.Gates.Length);
 
                 // Points should be evenly spaced, and the loop must close.
                 for (int i = 0; i < track.Count; i++)
                     Assert.InRange(Vec2.Distance(track.Point(i), track.Point(i + 1)), 1.5f, 2.5f);
             }
+        }
+
+        [Fact]
+        public void TheGenerator_NeverHasToFallBackToAnOval()
+        {
+            for (int day = 0; day < 365; day++)
+            {
+                int seed = DailyChallenge.ForDate(DailyChallenge.FirstDay.AddDays(day)).Seed;
+                TrackGenerator.Generate(seed, TrackGenerator.DefaultWidth, out int attempts);
+                Assert.True(attempts <= 1000, $"day {day} gave up");
+            }
+        }
+
+        [Fact]
+        public void SpeedProfile_CountsBrakingZones()
+        {
+            // An oval has two tight ends: two braking zones, and flat out on the straights.
+            var points = new Vec2[326]; // about 2 m apart
+            for (int i = 0; i < points.Length; i++)
+            {
+                double a = -Math.PI * 2 * i / points.Length;
+                points[i] = new Vec2((float)Math.Cos(a) * 160f, (float)Math.Sin(a) * 18f);
+            }
+            var oval = new Track(0, points, 10f, 2f, 3);
+            var profile = new SpeedProfile(oval, new KartTuning());
+            Assert.Equal(2, profile.BrakingZones);
+            Assert.True(profile.FlatOutShare > 0.3f);
         }
 
         [Fact]

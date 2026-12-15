@@ -79,12 +79,13 @@ const wheelPos = { x: 0, z: 0 };
 // ---------- Effects ----------
 
 function updateEffects(out, c, dt) {
-    const speed = out[3], driftDir = out[4], boostReady = out[5] === 1, lateral = out[19], runOff = out[20] === 1;
+    const speed = out[3], driftDir = out[4], boostLevel = out[5], boostReady = boostLevel >= 1, lateral = out[19], runOff = out[20] === 1;
     const racing = out[15] === 1;
 
-    // Drift boost: released a drift while the sparks were orange.
-    if (fx.wasBoostReady && driftDir === 0) fx.boost = 0.8;
-    fx.wasBoostReady = boostReady;
+    // Drift boost: released a drift while the sparks were orange (small) or purple (big).
+    // (A drift lost against a wall also ends the drift, but then the speed drops instead.)
+    if (fx.wasBoostReady && driftDir === 0 && speed >= fx.lastSpeed - 1) fx.boost = fx.wasBoostReady === 2 ? 1.2 : 0.7;
+    fx.wasBoostReady = boostReady ? boostLevel : 0;
     fx.boost = Math.max(0, fx.boost - dt);
     const flame = kart.userData.flame;
     flame.visible = fx.boost > 0;
@@ -124,19 +125,20 @@ function updateEffects(out, c, dt) {
         }
     }
 
-    // Sparks while drifting (blue, orange when the boost is ready) and during the boost.
+    // Sparks while drifting (blue, orange when the small boost is ready, purple for the big one) and during the boost.
     const sparkRate = driftDir !== 0 ? 70 : fx.boost > 0 ? 50 : 0;
     fx.sparkDebt += sparkRate * dt;
     while (fx.sparkDebt >= 1) {
         fx.sparkDebt--;
-        const orange = boostReady || fx.boost > 0;
+        const orange = boostLevel === 1 || fx.boost > 0;
+        const purple = boostLevel === 2;
         const [lx, lz] = fx.boost > 0 ? [0.5, 1.4] : REAR_WHEELS[Math.random() < 0.5 ? 0 : 1];
         kartPoint(lx, lz + 0.15, wheelPos);
         const side = (Math.random() - 0.5) * 3;
         sparks.spawn(wheelPos.x, fx.boost > 0 ? 0.55 : 0.08, wheelPos.z,
             bx * 4 + bz * side, 1.5 + Math.random() * 2.5, bz * 4 - bx * side,
             0.12 + Math.random() * 0.08, -0.1, 0.18 + Math.random() * 0.15,
-            orange ? 1.0 : 0.45, orange ? 0.6 : 0.85, orange ? 0.15 : 1.0, 1, 3);
+            purple ? 0.8 : orange ? 1.0 : 0.45, purple ? 0.35 : orange ? 0.6 : 0.85, purple ? 1.0 : orange ? 0.15 : 1.0, 1, 3);
     }
 
     // Particle size in pixels depends on the screen height and field of view.
@@ -158,11 +160,11 @@ function frame(now) {
     const t0 = performance.now();
     const out = tick(dt, c.throttle, c.steer, c.drift, c.restart, c.toggleGhosts);
     const t1 = performance.now();
-    if (!out || out.length < 21) return;
+    if (!out || out.length < 24) return;
     if (debug) debug.state = out;
 
     const [x, z, yaw, speedKmh, driftDir, , impact] = out;
-    updateHudText(out[17], speedKmh);
+    updateHudText(out[17], speedKmh, out[21], out[22]);
     placeKart(kart, x, z, yaw);
     kart.rotation.z = driftDir * 0.06;            // lean into drifts
     const spin = (speedKmh / 3.6) * dt / 0.3;
@@ -177,7 +179,7 @@ function frame(now) {
     if (friendGhost.visible) placeKart(friendGhost, out[12], out[13], out[14]);
 
     updateEffects(out, c, dt);
-    updateCamera(x, z, yaw, speedKmh, impact, out[16] === 1, dt);
+    updateCamera(x, z, yaw, speedKmh, out[23], impact, out[16] === 1, dt);
     sky.position.set(camera.position.x, 0, camera.position.z);  // the sky is always "far away"
     followWithShadows(kart.position);
     updateStartLights(out[15], out[17]);
@@ -194,10 +196,27 @@ function frame(now) {
     }
 }
 
-// The timer and speed change every frame, so we write them here instead of asking
-// Blazor to redraw the whole HUD 60 times a second.
+// The timer, speed and live gaps change every frame, so we write them here instead of
+// asking Blazor to redraw the whole HUD 60 times a second.
 let timerEl = null, speedEl = null;
-function updateHudText(frames, speedKmh) {
+const gapEls = { pb: null, rival: null };
+function updateGap(key, seconds) {
+    let el = gapEls[key];
+    if (!el?.isConnected) el = gapEls[key] = document.getElementById('gap-' + key);
+    if (!el) return;
+    const on = Number.isFinite(seconds);
+    const row = el.parentElement;
+    if (row.classList.contains('on') !== on) row.classList.toggle('on', on);
+    if (!on) return;
+    const text = (seconds <= 0 ? '-' : '+') + Math.abs(seconds).toFixed(2);
+    if (el.textContent !== text) {
+        el.textContent = text;
+        el.className = seconds <= 0 ? 'faster' : 'slower';
+    }
+}
+function updateHudText(frames, speedKmh, gapPb, gapRival) {
+    updateGap('pb', gapPb);
+    updateGap('rival', gapRival);
     timerEl = timerEl?.isConnected ? timerEl : document.getElementById('timer');
     speedEl = speedEl?.isConnected ? speedEl : document.getElementById('speed');
     if (timerEl) {
@@ -212,8 +231,12 @@ function updateHudText(frames, speedKmh) {
     }
 }
 
-function updateCamera(x, z, yaw, speedKmh, impact, snap, dt) {
-    const distance = 6, height = 2.6;
+function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
+    // 0 standing still .. 1 at top speed (a bit more during a boost).
+    const pace = Math.max(0, speedKmh / Math.max(topKmh, 1));
+    // Low and close behind the kart: the road rushes past, which is most of the feeling of speed.
+    // At speed the camera drops back a little, so you can still see the next corner coming.
+    const distance = 4.6 + pace * 0.9, height = 1.9 + pace * 0.25;
     if (snap) cam.yaw = yaw;
     // Exponential smoothing: feels the same at any frame rate.
     const delta = ((yaw - cam.yaw) % 360 + 540) % 360 - 180;
@@ -227,18 +250,57 @@ function updateCamera(x, z, yaw, speedKmh, impact, snap, dt) {
 
     if (impact > 3) cam.shake = Math.min(0.4, cam.shake + impact * 0.03);
     cam.shake *= Math.exp(-8 * dt);
+    // A faint buzz near top speed, like a kart's stiff chassis on the tarmac.
+    const buzz = Math.max(0, pace - 0.75) * 0.05 + fx.boost * 0.03;
     camera.position.copy(cam.pos);
-    camera.position.x += (Math.random() - 0.5) * cam.shake;
-    camera.position.y += (Math.random() - 0.5) * cam.shake;
-    camera.lookAt(target.x, 1.1, target.z);
+    camera.position.x += (Math.random() - 0.5) * (cam.shake + buzz);
+    camera.position.y += (Math.random() - 0.5) * (cam.shake + buzz);
+    camera.lookAt(target.x, 1.0, target.z);
 
-    // Widen the view a little at speed for a sense of speed.
-    const fov = 62 + Math.min(12, speedKmh * 0.12) + fx.boost * 4;
+    // Widen the view with speed (and more in a boost): things at the edges rush past faster.
+    const fov = 60 + 18 * Math.min(1.15, pace) ** 2 + fx.boost * 6;
     cam.fov += (fov - cam.fov) * (1 - Math.exp(-4 * dt));
     if (Math.abs(camera.fov - cam.fov) > 0.01) {
         camera.fov = cam.fov;
         camera.updateProjectionMatrix();
     }
+    drawSpeedLines(Math.max(0, (pace - 0.7) / 0.3) * 0.6 + fx.boost, dt);
+}
+
+// ---------- Speed lines ----------
+// Thin streaks rushing out from the middle of the screen near top speed and in boosts.
+// A plain 2D canvas over the 3D view at half resolution: cheap, and no extra 3D work.
+let lines = null, linesCtx = null, linesVisible = false;
+function drawSpeedLines(intensity, dt) {
+    const canvas = document.getElementById('speedlines');
+    if (!canvas) return;
+    if (!linesCtx) {
+        linesCtx = canvas.getContext('2d');
+        lines = Array.from({ length: 40 }, () => ({ angle: Math.random() * Math.PI * 2, t: Math.random() }));
+    }
+    const w = Math.round(window.innerWidth / 2), h = Math.round(window.innerHeight / 2);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (intensity <= 0.02) {
+        if (linesVisible) { linesCtx.clearRect(0, 0, w, h); linesVisible = false; }
+        return;
+    }
+    linesVisible = true;
+    const ctx = linesCtx, cx = w / 2, cy = h * 0.45, reach = Math.hypot(w, h) * 0.6;
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#ffffff';
+    for (const l of lines) {
+        l.t += dt * (1.6 + intensity);
+        if (l.t > 1) { l.t -= 1; l.angle = Math.random() * Math.PI * 2; }
+        const r0 = reach * (0.45 + 0.6 * l.t), r1 = r0 + reach * (0.08 + 0.12 * intensity);
+        const dx = Math.cos(l.angle), dy = Math.sin(l.angle);
+        ctx.globalAlpha = Math.min(0.55, intensity * 0.35) * (1 - l.t);
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * r0, cy + dy * r0);
+        ctx.lineTo(cx + dx * r1, cy + dy * r1);
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
 }
 
 // ---------- Shadows ----------

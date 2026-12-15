@@ -53,16 +53,18 @@ namespace DailyKartCup.Kart
     public sealed class KartTuning
     {
         // Speed
-        public float MaxSpeed = 22f;          // m/s (about 80 km/h)
+        public float MaxSpeed = 27f;          // m/s (about 97 km/h)
         public float MaxReverseSpeed = 6f;    // m/s
-        public float Acceleration = 14f;      // m/s gained per second
-        public float BrakeDeceleration = 32f; // m/s lost per second when braking
-        public float CoastDeceleration = 6f;  // m/s lost per second with no throttle
+        public float Acceleration = 16f;      // m/s gained per second from a standstill...
+        public float TopEndAcceleration = 0.08f; // ...fading to this share of it near top speed
+        public float BrakeDeceleration = 17f; // m/s lost per second when braking
+        public float CoastDeceleration = 5f;  // m/s lost per second with no throttle
 
         // Steering
         public float TurnSpeed = 135f;        // degrees per second at full lock, at low speed
-        public float HighSpeedTurn = 0.3f;    // share of TurnSpeed left at top speed (tight corners need braking)
-        public float DriftHighSpeedTurn = 0.75f; // same, while drifting (drifting keeps you turning when fast)
+        public float CornerGrip = 17f;        // most sideways acceleration (m/s²) the tyres can take: this decides how fast a corner can be taken
+        public float DriftCornerGrip = 21f;   // same, while drifting: a drift lets you carry more speed through a corner...
+        public float DriftDrag = 2.2f;        // ...but scrubs this much speed per second (m/s²)
         public float FullSteerSpeed = 6f;     // below this speed, steering is reduced
         public float SteerResponse = 900f;    // how fast turning ramps up/down (deg/s per s)
 
@@ -75,8 +77,13 @@ namespace DailyKartCup.Kart
         public float MinDriftSpeed = 10f;     // m/s needed to start or keep a drift
         public float DriftMinTurn = 0.5f;     // turn amount when steering "out" of the drift
         public float DriftMaxTurn = 1.1f;     // turn amount when steering "into" the drift
-        public float DriftBoostTime = 0.8f;   // seconds of drifting needed to earn a boost
-        public float DriftBoostSpeed = 5f;    // m/s added when the boost is released
+        public float DriftBoostTime = 0.7f;   // seconds of drifting for a small boost (blue sparks turn orange)
+        public float DriftBoostSpeed = 3f;    // m/s added when the small boost is released
+        public float DriftSuperBoostTime = 1.6f; // seconds of drifting for the big boost (sparks turn purple)
+        public float DriftSuperBoostSpeed = 5.5f; // m/s added when the big boost is released
+
+        /// <summary>The fastest the kart can ever go: top speed plus the biggest boost.</summary>
+        public float AbsoluteMaxSpeed => MaxSpeed + Math.Max(DriftBoostSpeed, DriftSuperBoostSpeed);
     }
 
     /// <summary>
@@ -118,8 +125,10 @@ namespace DailyKartCup.Kart
             }
             else if (throttle > 0.01f && totalSpeed < target)
             {
-                // Accelerate, but never past the target.
-                m.ForwardSpeed += Math.Min(t.Acceleration * throttle * dt, target - totalSpeed);
+                // Accelerate, but never past the target. Like a real engine, the kart pulls
+                // hard from low speed and only creeps up to top speed. That is why a slow
+                // corner exit costs you all the way down the next straight.
+                m.ForwardSpeed += Math.Min(AccelerationAt(totalSpeed, t) * throttle * dt, target - totalSpeed);
             }
             else if (throttle < -0.01f)
             {
@@ -132,6 +141,21 @@ namespace DailyKartCup.Kart
                 m.ForwardSpeed = MoveTowards(m.ForwardSpeed, Math.Max(target, 0f), t.CoastDeceleration * dt);
             }
             return m;
+        }
+
+        /// <summary>Acceleration (m/s²) at full throttle at this speed.</summary>
+        public static float AccelerationAt(float speed, KartTuning t)
+        {
+            float ratio = Clamp(speed / t.MaxSpeed, 0f, 1f);
+            return t.Acceleration * Math.Max(t.TopEndAcceleration, 1f - ratio * ratio);
+        }
+
+        /// <summary>0 = no boost yet, 1 = small boost ready (orange sparks), 2 = big boost ready (purple).</summary>
+        public static int BoostLevel(KartMotion m, KartTuning t)
+        {
+            if (!m.IsDrifting) return 0;
+            if (m.DriftTime >= t.DriftSuperBoostTime) return 2;
+            return m.DriftTime >= t.DriftBoostTime ? 1 : 0;
         }
 
         static KartMotion UpdateDrift(KartMotion m, bool driftHeld, float steer, KartTuning t, float dt)
@@ -150,11 +174,23 @@ namespace DailyKartCup.Kart
 
             m.DriftTime += dt;
 
+            // The price of a drift: the tyres scrub off speed the whole time you slide.
+            if (m.ForwardSpeed > 0f) m.ForwardSpeed = Math.Max(0f, m.ForwardSpeed - t.DriftDrag * dt);
+
             bool shouldEnd = !driftHeld || m.ForwardSpeed < t.MinDriftSpeed;
             if (shouldEnd)
             {
-                if (driftHeld == false && m.DriftTime >= t.DriftBoostTime)
-                    m.ForwardSpeed += t.DriftBoostSpeed;
+                // The reward: let go after a long enough drift for a boost. Too short and you
+                // paid the scrub for nothing. Hold on to the end for the big one.
+                int level = driftHeld ? 0 : BoostLevel(m, t);
+                if (level > 0)
+                {
+                    float boost = level == 2 ? t.DriftSuperBoostSpeed : t.DriftBoostSpeed;
+                    // Never past top speed + one boost (counting any sideways slide too),
+                    // so boosts can't be stacked forever.
+                    float cap = (float)Math.Sqrt(Math.Max(0f, t.AbsoluteMaxSpeed * t.AbsoluteMaxSpeed - m.LateralSpeed * m.LateralSpeed));
+                    m.ForwardSpeed = Math.Min(m.ForwardSpeed + boost, cap);
+                }
 
                 m.IsDrifting = false;
                 m.DriftTime = 0f;
@@ -204,17 +240,20 @@ namespace DailyKartCup.Kart
         /// <summary>
         /// How much of TurnSpeed is available at this speed:
         ///  - a standing kart can't turn, so it ramps up to FullSteerSpeed,
-        ///  - then it falls away towards HighSpeedTurn at top speed.
-        /// This is what makes corners different: sweepers are flat out, hairpins
-        /// need braking, and drifting lets you carry more speed through the middle ones.
+        ///  - at speed the tyres are the limit. Going round a corner of radius r at speed v
+        ///    needs a sideways acceleration of v²/r (= v × turn rate). The tyres can give at
+        ///    most CornerGrip, so the fastest you can turn is CornerGrip / v.
+        /// Double the speed and you can only turn half as sharply. So a hairpin needs hard
+        /// braking, a medium corner a lift, and a sweeper is flat out. Drifting raises the
+        /// limit (DriftCornerGrip), at the cost of DriftDrag.
         /// </summary>
         public static float TurnFactor(float speed, bool drifting, KartTuning t)
         {
             float lowSpeed = Clamp(speed / t.FullSteerSpeed, 0f, 1f);
-            float ratio = Clamp(speed / t.MaxSpeed, 0f, 1f);
-            float highSpeed = drifting ? t.DriftHighSpeedTurn : t.HighSpeedTurn;
-            // Square root: turning drops off quickly once you're going fast.
-            return lowSpeed * Lerp(1f, highSpeed, (float)Math.Sqrt(ratio));
+            float grip = drifting ? t.DriftCornerGrip : t.CornerGrip;
+            float maxTurnRate = t.TurnSpeed * (float)Math.PI / 180f;    // rad/s
+            float gripTurnRate = grip / Math.Max(speed, 0.1f);           // rad/s
+            return lowSpeed * Math.Min(1f, gripTurnRate / maxTurnRate);
         }
 
         /// <summary>

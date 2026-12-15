@@ -61,14 +61,17 @@ namespace DailyKartCup.Core
 
             // Each value is picked inside a range that is still fun to drive.
             float speed = rng.Range(0f, 1f), accel = rng.Range(0f, 1f), grip = rng.Range(0f, 1f), drift = rng.Range(0f, 1f);
+            float cornerGrip = Lerp(15.5f, 18.5f, grip);
             Kart = new KartTuning
             {
-                MaxSpeed = Lerp(19f, 25f, speed),
-                Acceleration = Lerp(11f, 17f, accel),
+                MaxSpeed = Lerp(25f, 29f, speed),
+                Acceleration = Lerp(14f, 18f, accel),
+                CornerGrip = cornerGrip,
+                DriftCornerGrip = cornerGrip * Lerp(1.18f, 1.32f, drift),
                 Grip = Lerp(30f, 50f, grip),
-                TurnSpeed = Lerp(145f, 125f, speed), // faster karts turn a bit slower
                 DriftGrip = Lerp(5.5f, 3.8f, drift), // lower drift grip = bigger drift angle
-                DriftBoostSpeed = Lerp(4f, 6.5f, drift),
+                DriftBoostSpeed = Lerp(2.5f, 3.5f, drift),
+                DriftSuperBoostSpeed = Lerp(4.5f, 6.5f, drift),
             };
             Ratings = new KartRatings
             {

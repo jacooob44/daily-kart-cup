@@ -49,6 +49,18 @@ public sealed class LocalStore(IJSRuntime js)
         Set("lastBestDay", dateKey);
     }
 
+    /// <summary>Fastest time through each sector today (any lap), in frames.</summary>
+    public int[] GetBestSectors(string dateKey, int count)
+    {
+        var sectors = Get($"best.{dateKey}.sectors")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(int.Parse).ToArray();
+        return sectors.Length == count ? sectors : [];
+    }
+
+    public void SaveBestSectors(string dateKey, int[] sectors) =>
+        Set($"best.{dateKey}.sectors", string.Join(",", sectors));
+
     /// <summary>Remove an older day's ghost so storage doesn't grow forever (browsers limit it).</summary>
     public void ForgetOtherDays(string todayKey)
     {
@@ -57,5 +69,6 @@ public sealed class LocalStore(IJSRuntime js)
         Remove($"best.{last}.ghost");
         Remove($"best.{last}.splits");
         Remove($"best.{last}.frames");
+        Remove($"best.{last}.sectors");
     }
 }

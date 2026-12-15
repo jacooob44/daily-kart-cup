@@ -47,7 +47,7 @@ namespace DailyKartCup.Core
             if (Vec2.Distance(samples[0].Position, track.StartPosition) > StartTolerance)
                 return LapValidationResult.Fail("Lap does not start on the start line.");
 
-            float maxStep = (kart.MaxSpeed + kart.DriftBoostSpeed + SpeedToleranceMetresPerSecond) * DailyChallenge.StepSeconds;
+            float maxStep = (kart.AbsoluteMaxSpeed + SpeedToleranceMetresPerSecond) * DailyChallenge.StepSeconds;
             float maxOffset = track.TrackLimit + TrackLimitTolerance;
             var tracker = new LapTracker(track);
 

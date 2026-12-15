@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DailyKartCup.Kart;
 
 namespace DailyKartCup.Core
 {
@@ -15,34 +16,48 @@ namespace DailyKartCup.Core
     ///   4. Draw a smooth curve through the points (centripetal Catmull-Rom spline,
     ///      which never makes loops or cusps) and re-sample it every 2 m.
     ///   5. Reject tracks that are undrivable (corners too tight, roads overlapping) or
-    ///      boring (no long straight, not enough slow corners), and try again.
+    ///      boring (too much flat out, too few braking zones, endless straights), and try again.
     ///   6. Put the start line in the middle of the straightest section.
     /// </summary>
     public static class TrackGenerator
     {
-        public const float DefaultWidth = 12f;
+        public const float DefaultWidth = 10f;
         public const float DefaultSpacing = 2f;
         public const int CheckpointCount = 3;
 
-        public const float MinLength = 600f;
-        public const float MaxLength = 1300f;
-        public const float MinCornerRadius = 12f;
+        public const float MinLength = 650f;
+        public const float MaxLength = 1150f;
+        public const float MinCornerRadius = 11f;
 
         /// <summary>A corner tighter than this is "slow": the kart must brake for it.</summary>
         public const float SlowCornerRadius = 22f;
         /// <summary>Road bending less than this counts as straight.</summary>
         public const float StraightRadius = 150f;
-        public const int MinSlowCorners = 2;
+        public const int MinSlowCorners = 3;
         /// <summary>At least one corner must be this tight: a real hairpin, whatever the kart.</summary>
         public const float HairpinRadius = 16f;
-        public const float MinLongestStraight = 80f;
+        /// <summary>One straight to get up to speed (and for the start line)...</summary>
+        public const float MinLongestStraight = 50f;
+        /// <summary>...but no endless drag strips where you just hold the throttle.</summary>
+        public const float MaxLongestStraight = 120f;
 
-        const int MaxAttempts = 400;
+        /// <summary>
+        /// Measured with a standard kart (<see cref="SpeedProfile"/>): at most this share of
+        /// the lap may be flat out, and there must be at least this many braking zones.
+        /// </summary>
+        public const float MaxFlatOutShare = 0.5f;
+        public const int MinBrakingZones = 5;
 
-        public static Track Generate(int seed, float width = DefaultWidth)
+        const int MaxAttempts = 1000;
+
+        public static Track Generate(int seed, float width = DefaultWidth) => Generate(seed, width, out _);
+
+        /// <summary>Same, and says how many tries it took (MaxAttempts + 1 = gave up and made an oval).</summary>
+        public static Track Generate(int seed, float width, out int attempts)
         {
             for (int attempt = 0; attempt < MaxAttempts; attempt++)
             {
+                attempts = attempt + 1;
                 var rng = new DeterministicRandom(((ulong)(uint)seed << 20) ^ (ulong)attempt);
 
                 List<Vec2> control = MakeControlPoints(rng);
@@ -59,6 +74,7 @@ namespace DailyKartCup.Core
             }
 
             // Practically never happens, but a game must never crash on a bad day.
+            attempts = MaxAttempts + 1;
             return Oval(seed, width);
         }
 
@@ -66,8 +82,9 @@ namespace DailyKartCup.Core
 
         static List<Vec2> MakeControlPoints(DeterministicRandom rng)
         {
-            float sizeX = rng.Range(230f, 340f);
-            float sizeZ = rng.Range(150f, 230f);
+            // A compact area: a kart circuit winds back and forth instead of doing big loops.
+            float sizeX = rng.Range(190f, 270f);
+            float sizeZ = rng.Range(130f, 190f);
             int count = rng.Range(10, 20);
 
             var scattered = new List<Vec2>(count);
@@ -86,22 +103,23 @@ namespace DailyKartCup.Core
                 points.Add(a);
 
                 float length = Vec2.Distance(a, b);
-                if (length < 45f) continue;
+                if (length < 40f) continue;
 
-                int inserts = length > 150f ? 2 : 1;
+                // One bend for every ~55 m of edge, so long edges turn into a series of corners.
+                int inserts = Math.Max(1, Math.Min(3, (int)(length / 55f)));
                 Vec2 inward = (b - a).Normalized.Right * -1f; // hull is counter-clockwise, so left is inside
                 for (int k = 1; k <= inserts; k++)
                 {
                     float t = k / (inserts + 1f) + rng.Range(-0.1f, 0.1f);
-                    float amount = length * rng.Range(0.1f, 0.42f);
+                    float amount = length / inserts * rng.Range(0.2f, 0.6f);
                     float direction = rng.Range(0f, 1f) < 0.7f ? 1f : -0.6f;
-                    // Leave some long edges alone: those become the straights.
-                    if (rng.Range(0f, 1f) < 0.25f) amount = 0f;
+                    // Leave a few bends out: those become the straights.
+                    if (rng.Range(0f, 1f) < 0.12f) amount = 0f;
                     points.Add(Vec2.Lerp(a, b, t) + inward * (amount * direction));
                 }
             }
 
-            PushApart(points, 32f, 8);
+            PushApart(points, 30f, 8);
             for (int pass = 0; pass < 6; pass++) SoftenSharpAngles(points, 120f);
 
             // Drive the other way round half the time, for more variety.
@@ -279,18 +297,26 @@ namespace DailyKartCup.Core
         }
 
         /// <summary>
-        /// A good kart track mixes flat-out straights with corners you must brake for.
-        /// Count separate slow corners and measure the longest straight.
+        /// A good kart track keeps you busy: lots of corners you must brake for, one decent
+        /// straight, and no long stretches where you'd just hold the throttle.
         /// </summary>
         static bool IsInteresting(Vec2[] pts, float spacing)
         {
             Describe(pts, spacing, out int slowCorners, out float longestStraight);
-            if (slowCorners < MinSlowCorners || longestStraight < MinLongestStraight) return false;
+            if (slowCorners < MinSlowCorners) return false;
+            if (longestStraight < MinLongestStraight || longestStraight > MaxLongestStraight) return false;
 
             float tightest = float.MaxValue;
             foreach (float r in CornerRadii(pts, spacing)) tightest = Math.Min(tightest, r);
-            return tightest <= HairpinRadius;
+            if (tightest > HairpinRadius) return false;
+
+            // Finally, "drive" it with a standard kart and check how often you'd brake.
+            var profile = new SpeedProfile(new Track(0, pts, DefaultWidth, spacing, CheckpointCount), ReferenceKart);
+            return profile.FlatOutShare <= MaxFlatOutShare && profile.BrakingZones >= MinBrakingZones;
         }
+
+        /// <summary>The standard kart used to judge tracks (each day's kart differs a little).</summary>
+        static readonly KartTuning ReferenceKart = new KartTuning();
 
         public static void Describe(Vec2[] pts, float spacing, out int slowCorners, out float longestStraight)
         {
