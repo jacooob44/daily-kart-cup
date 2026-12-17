@@ -30,10 +30,11 @@ const hash = i => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v
 // Then a row of 256 x 256 squares: "3", "2", "1", chevron.
 
 const ADS = [
-    ['TURBO COLA', '#e8412c', '#ffffff'], ['KARTWERK', '#1d1d1f', '#ffd23f'],
-    ['GRIP TYRES', '#ffd23f', '#1d1d1f'], ['NORDIC FUEL', '#2b6fd6', '#ffffff'],
-    ['APEX OIL', '#2fa84f', '#ffffff'], ['PIT STOP PIZZA', '#ff8a1f', '#ffffff'],
-    ['DAILY KART CUP', '#ffffff', '#e8412c'], ['GRID GUM', '#7a3fd1', '#ffffff'],
+    // Muted, painted-sign colours that sit calmly in the landscape.
+    ['TURBO COLA', '#b8483a', '#f3ead8'], ['KARTWERK', '#3a3632', '#e2b65a'],
+    ['GRIP TYRES', '#e2b65a', '#3a3632'], ['NORDIC FUEL', '#4f6f8f', '#f3ead8'],
+    ['APEX OIL', '#5d7f52', '#f3ead8'], ['PIT STOP PIZZA', '#c9773e', '#f3ead8'],
+    ['DAILY KART CUP', '#f3ead8', '#b8483a'], ['GRID GUM', '#7d5a78', '#f3ead8'],
 ];
 
 function atlasTexture(anisotropy) {
@@ -163,9 +164,9 @@ export function buildTrackside(scene, track, frames, keepOut, anisotropy) {
         for (const side of [-1, 1]) {
             const y = 0.035;
             // In front of the barrier: dark at the wall, gone 1.4 m towards the road.
-            shade.strip(at(f0, side * wall, y), at(f0, side * (wall - 1.4), y), at(f1, side * wall, y), at(f1, side * (wall - 1.4), y), 0.42, 0);
+            shade.strip(at(f0, side * wall, y), at(f0, side * (wall - 1.4), y), at(f1, side * wall, y), at(f1, side * (wall - 1.4), y), 0.22, 0);
             // Behind it.
-            shade.strip(at(f0, side * behind, y), at(f0, side * (behind + 1.0), y), at(f1, side * behind, y), at(f1, side * (behind + 1.0), y), 0.35, 0);
+            shade.strip(at(f0, side * behind, y), at(f0, side * (behind + 1.0), y), at(f1, side * behind, y), at(f1, side * (behind + 1.0), y), 0.18, 0);
         }
     }
 
@@ -177,7 +178,7 @@ export function buildTrackside(scene, track, frames, keepOut, anisotropy) {
         for (const side of [-1, 1]) {
             // Long runs with gaps: each 24 m block on each side is on or off.
             const block = Math.floor(i / 12) * 2 + (side > 0 ? 1 : 0);
-            if (hash(block) < 0.45) continue;
+            if (hash(block) < 0.7) continue;   // only now and then: a wide, open landscape
             const f0 = frames[i], f1 = frames[i + 2];
             const d = behind + 1.2;
             if (!clearAt(f0, side * d) || !clearAt(f1, side * d)) continue;
@@ -265,11 +266,11 @@ export function buildTrackside(scene, track, frames, keepOut, anisotropy) {
         if (clearAt(fe, dm) && clearAt(fe, dm + outside * 1.5)) {
             const flat = pieces.get(exit, 'flat');
             const c = at(fe, dm, 0);
-            addBox(flat, c, 1.5, 2.0, 1.5, col(0xff7a1a));
+            addBox(flat, c, 1.5, 2.0, 1.5, col(0xd0763a));
             addBox(flat, c.clone().setY(2.0), 1.9, 0.16, 1.9, col(0xf2f2f2));
             addBox(flat, c.clone().setY(1.15), 1.52, 0.4, 1.52, col(0x23262b));   // window band
             addBox(flat, c.clone().add(new THREE.Vector3(0.6, 2.16, 0)), 0.04, 1.4, 0.04, col(0xdddddd));
-            addBox(flat, c.clone().add(new THREE.Vector3(0.95, 3.1, 0)), 0.7, 0.45, 0.03, col(0xffd21f)); // yellow flag
+            addBox(flat, c.clone().add(new THREE.Vector3(0.95, 3.1, 0)), 0.7, 0.45, 0.03, col(0xe0b84a)); // yellow flag
         }
     }
 
@@ -396,15 +397,15 @@ export function buildPits(scene, track, frames, standSide) {
             parts.push({ geo: new THREE.BoxGeometry(doorW - 0.9, 0.12, 0.12), color: 0x8a919b, pos: [x, 1.6, -0.06] }); // rail
         }
         // Red band above the doors, white roof slab sticking out over the pit lane.
-        parts.push({ geo: new THREE.BoxGeometry(length + 0.2, 0.7, 0.12), color: 0xd92626, pos: [0, 3.55, -0.06] });
+        parts.push({ geo: new THREE.BoxGeometry(length + 0.2, 0.7, 0.12), color: 0xb24a36, pos: [0, 3.55, -0.06] });
         parts.push({ geo: new THREE.BoxGeometry(length + 1.5, 0.3, depth + 3), color: 0xf6f6f6, pos: [0, H + 0.15, depth / 2 - 1.5] });
         // Control tower at one end with a band of dark windows.
         parts.push({ geo: new THREE.BoxGeometry(5, 5, 5), color: 0xdfe3e8, pos: [-length / 2 + 3, H + 2.8, 3.5], shadeBottom: 0.15 });
         parts.push({ geo: new THREE.BoxGeometry(5.1, 1.6, 5.1), color: 0x223448, pos: [-length / 2 + 3, H + 3.6, 3.5] });
-        parts.push({ geo: new THREE.BoxGeometry(5.8, 0.3, 5.8), color: 0xd92626, pos: [-length / 2 + 3, H + 5.45, 3.5] });
+        parts.push({ geo: new THREE.BoxGeometry(5.8, 0.3, 5.8), color: 0xb24a36, pos: [-length / 2 + 3, H + 5.45, 3.5] });
         // Pit wall: a low concrete wall with a yellow top along the pit lane.
         parts.push({ geo: new THREE.BoxGeometry(length + 4, 0.9, 0.4), color: 0xcfd3d8, pos: [-1, 0.45, -3.2] });
-        parts.push({ geo: new THREE.BoxGeometry(length + 4, 0.12, 0.42), color: 0xffd21f, pos: [-1, 0.96, -3.2] });
+        parts.push({ geo: new THREE.BoxGeometry(length + 4, 0.12, 0.42), color: 0xe0b84a, pos: [-1, 0.96, -3.2] });
         // Pit lane surface.
         parts.push({ geo: new THREE.BoxGeometry(length + 4, 0.04, 3.0), color: 0x5a5c63, pos: [-1, 0.02, -1.5] });
 

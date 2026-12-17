@@ -16,8 +16,9 @@ import * as THREE from '../lib/three/three.module.min.js';
 import { MeshBuilder, mergeParts, canvasTexture, softDot } from './geometry.js';
 
 export const SKY = {
-    top: new THREE.Color(0x2a78dc),
-    horizon: new THREE.Color(0xb4d8f4),
+    // A soft, slightly hazy summer-afternoon sky: calm blue on top, warm cream at the horizon.
+    top: new THREE.Color(0x5b8fd2),
+    horizon: new THREE.Color(0xdfe3dc),
 };
 export const SUN_DIRECTION = new THREE.Vector3(30, 50, 20).normalize();
 
@@ -53,48 +54,50 @@ const wobble = i => Math.sin(i * 0.37) * 0.5 + Math.sin(i * 0.113 + 1.7) * 0.5;
 export function buildSky(scene) {
     const group = new THREE.Group();
 
-    // A big ball around the camera with the sky painted on the inside: a gradient, a glow
-    // around the sun and some clouds. It is all painted ONCE into a texture, so drawing the
-    // sky costs one texture read per pixel. (Clouds as separate see-through sprites looked the
-    // same but cost about 20% of the frame on slow devices, because of the overdraw.)
+    // A big ball around the camera with the sky painted on the inside: a gradient, a big pale
+    // sun and a few faint clouds. It is all painted ONCE into a texture, so drawing the sky
+    // costs one texture read per pixel.
     const W = 1024, H = 256;
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = W; skyCanvas.height = H;
     const ctx = skyCanvas.getContext('2d');
     // v = 0 at the top of the texture is straight up, v = 0.5 is the horizon (SphereGeometry UVs).
+    const hex = c => '#' + c.getHexString();
     const grad = ctx.createLinearGradient(0, 0, 0, H / 2);
-    grad.addColorStop(0, '#' + SKY.top.getHexString());
-    // Most of what you see is low in the sky, so keep the blue strong until close to the horizon.
-    grad.addColorStop(0.55, '#' + SKY.top.clone().lerp(SKY.horizon, 0.15).getHexString());
-    grad.addColorStop(0.85, '#' + SKY.top.clone().lerp(SKY.horizon, 0.55).getHexString());
-    grad.addColorStop(1, '#' + SKY.horizon.getHexString());
+    grad.addColorStop(0, hex(SKY.top));
+    grad.addColorStop(0.6, hex(SKY.top.clone().lerp(SKY.horizon, 0.15)));
+    grad.addColorStop(0.88, hex(SKY.top.clone().lerp(SKY.horizon, 0.5)));
+    grad.addColorStop(1, hex(SKY.horizon));
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H / 2);
-    ctx.fillStyle = '#' + SKY.horizon.getHexString();
+    ctx.fillStyle = hex(SKY.horizon);
     ctx.fillRect(0, H / 2, W, H / 2);
-    // Sun glow: find where the sun direction lands on the texture.
+    // The sun: a big, soft, pale disc, low in the sky in the direction the light comes from.
+    // (The light itself comes from higher up, so shadows stay short and tidy: a painter's cheat.)
     const sunU = (Math.atan2(SUN_DIRECTION.z, -SUN_DIRECTION.x) / (Math.PI * 2) + 1) % 1;
-    const sunV = Math.acos(SUN_DIRECTION.y) / Math.PI;
-    const glow = ctx.createRadialGradient(sunU * W, sunV * H, 0, sunU * W, sunV * H, H * 0.35);
-    glow.addColorStop(0, 'rgba(255,248,225,0.95)');
-    glow.addColorStop(0.08, 'rgba(255,240,200,0.6)');
-    glow.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, H / 2);
-    // Clouds: clusters of soft white blobs in a band above the horizon.
-    let seed = 7;
+    const sunV = 0.5 - 22 / 180;   // 22 degrees above the horizon
+    for (const dx of [-W, 0, W]) {
+        const x = sunU * W + dx, y = sunV * H;
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, H * 0.3);
+        glow.addColorStop(0, 'rgba(255,246,222,0.7)');
+        glow.addColorStop(1, 'rgba(255,246,222,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x - H * 0.3, y - H * 0.3, H * 0.6, H * 0.6);
+        ctx.fillStyle = '#fbf3df';
+        // The texture has twice as many pixels per degree across as up, so the disc is drawn half as tall.
+        ctx.beginPath(); ctx.ellipse(x, y, 17, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // A few long, faint streaks of cloud.
+    let seed = 11;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let c = 0; c < 8; c++) {
-        const cx = rand() * W, cy = H * (0.28 + rand() * 0.14), width = 30 + rand() * 50;
-        for (let b = 0; b < 7; b++) {
-            const x = cx + (rand() - 0.5) * width, y = cy + (rand() - 0.5) * width * 0.12, r = width * (0.15 + rand() * 0.2);
-            for (const dx of [-W, 0, W]) {   // wrap around the seam
-                const g = ctx.createRadialGradient(x + dx, y, 0, x + dx, y, r);
-                g.addColorStop(0, 'rgba(255,255,255,0.5)');
-                g.addColorStop(1, 'rgba(255,255,255,0)');
-                ctx.fillStyle = g;
-                ctx.beginPath(); ctx.ellipse(x + dx, y, r, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
-            }
+    for (let c = 0; c < 9; c++) {
+        const cx = rand() * W, cy = H * (0.2 + rand() * 0.2), width = 60 + rand() * 90;
+        for (const dx of [-W, 0, W]) {
+            const g = ctx.createRadialGradient(cx + dx, cy, 0, cx + dx, cy, width);
+            g.addColorStop(0, 'rgba(255,255,255,0.28)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.ellipse(cx + dx, cy, width, width * 0.12, 0, 0, Math.PI * 2); ctx.fill();
         }
     }
     const skyTex = new THREE.CanvasTexture(skyCanvas);
@@ -107,32 +110,69 @@ export function buildSky(scene) {
     sky.renderOrder = 10;
     group.add(sky);
 
-    // Two rings of hills: far ones bluer (air makes distant things look blue), near ones greener.
-    const hills = new MeshBuilder();
-    const ring = (radius, base, amp, seed, colorTop, colorBottom) => {
-        const steps = 96;
-        const height = a => base + amp * (0.55 * Math.sin(a * 3 + seed) + 0.3 * Math.sin(a * 7 + seed * 2.3) + 0.15 * Math.sin(a * 17 + seed));
+    // Layers of landscape around the edge, flat-coloured, each one a ring of triangles that
+    // moves with the camera so it always looks far away. From the back: snowy mountains,
+    // rolling green hills, a dark band of forest.
+    const land = new MeshBuilder();
+    const haze = SKY.horizon;
+    const up = new THREE.Vector3(0, 1, 0);
+    // One ring. height(a) gives the top edge; colorAt(y, top) the colour at a height. Each
+    // column is split at fixed heights (`cuts`), so a colour change (the snow line) is level.
+    const ring = (radius, steps, height, colorAt, cuts = [], capColor = null, bottom = -4) => {
+        const P = (a, y) => new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius);
         for (let s = 0; s < steps; s++) {
             const a0 = s / steps * Math.PI * 2, a1 = (s + 1) / steps * Math.PI * 2;
-            const p0 = new THREE.Vector3(Math.cos(a0) * radius, -4, Math.sin(a0) * radius);
-            const p1 = new THREE.Vector3(Math.cos(a1) * radius, -4, Math.sin(a1) * radius);
-            const t0 = p0.clone().setY(height(a0)), t1 = p1.clone().setY(height(a1));
-            // Faces point inwards (towards the camera in the middle).
-            hills.quad(p1, p0, t0, t1, colorBottom, 1);
-            const n = hills.col.length;
-            // Top two corners of the last quad get the top colour.
-            for (const vi of [2, 4, 5]) {
-                const i = n - 18 + vi * 3;
-                hills.col[i] = colorTop.r; hills.col[i + 1] = colorTop.g; hills.col[i + 2] = colorTop.b;
+            const h0 = height(a0), h1 = height(a1);
+            const c0 = typeof cuts === 'function' ? cuts(a0) : cuts, c1 = typeof cuts === 'function' ? cuts(a1) : cuts;
+            const l0 = [bottom, ...c0, Infinity], l1 = [bottom, ...c1, Infinity];
+            for (let k = 0; k + 1 < l0.length; k++) {
+                const y00 = Math.min(h0, l0[k]), y01 = Math.min(h0, l0[k + 1]);
+                const y10 = Math.min(h1, l1[k]), y11 = Math.min(h1, l1[k + 1]);
+                if (y00 >= y01 && y10 >= y11) continue;   // both columns end below this level
+                // Faces point inwards (towards the camera in the middle).
+                const b0 = P(a0, y00), b1 = P(a1, y10), t0 = P(a0, y01), t1 = P(a1, y11);
+                // Above the last cut, everything gets `capColor` (snow): one flat colour per face,
+                // so the edge of the snow is crisp instead of smeared.
+                const cap = capColor && k === l0.length - 2;
+                const cb0 = cap ? capColor : colorAt(y00, h0, a0), cb1 = cap ? capColor : colorAt(y10, h1, a1);
+                const ct0 = cap ? capColor : colorAt(y01, h0, a0), ct1 = cap ? capColor : colorAt(y11, h1, a1);
+                for (const [v, c] of [[b1, cb1], [b0, cb0], [t0, ct0], [b1, cb1], [t0, ct0], [t1, ct1]]) {
+                    land.pos.push(v.x, v.y, v.z); land.nor.push(up.x, up.y, up.z);
+                    land.col.push(c.r, c.g, c.b); land.uv.push(0, 0);
+                }
             }
         }
     };
-    const haze = SKY.horizon;
-    ring(425, 30, 22, 0.3, col(0x8fb3cf).lerp(haze, 0.35), haze);
-    ring(395, 16, 14, 2.1, col(0x6f9c74).lerp(haze, 0.45), haze);
-    const hillMesh = new THREE.Mesh(hills.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
-    hillMesh.renderOrder = 9;
-    group.add(hillMesh);
+    // Mountains: separate pointed peaks of different sizes (made up, the same every day),
+    // soft mauve-grey rock, snow above a level snow line on the tall ones.
+    const rock = col(0x9c8790).lerp(haze, 0.12), rockLow = col(0xb3a4a7).lerp(haze, 0.3), snow = col(0xf7f4ef);
+    const mountains = [];
+    let ms = 5;
+    const mr = () => (ms = (ms * 16807) % 2147483647) / 2147483647;
+    for (let k = 0; k < 34; k++) mountains.push({ a: mr() * Math.PI * 2, w: 0.1 + mr() * 0.16, h: 45 + mr() * 85 });
+    const SNOW = 78;
+    const peaks = a => {
+        let h = 24 + 6 * Math.sin(a * 7);
+        for (const m of mountains) {
+            let d = Math.abs(a - m.a); d = Math.min(d, Math.PI * 2 - d);
+            if (d < m.w) h = Math.max(h, m.h * (1 - d / m.w) ** 1.15);
+        }
+        return h;
+    };
+    // The snow line wobbles a little, so the caps have ragged lower edges.
+    const snowLine = a => SNOW + 5 * Math.sin(a * 37) + 3 * Math.sin(a * 91 + 1);
+    ring(430, 900, peaks,
+        y => rockLow.clone().lerp(rock, Math.min(1, Math.max(0, y) / 70)),
+        a => [30, 60, snowLine(a)], snow);
+    // Rolling hills in front of them.
+    const hillLight = col(0x9fbf6e).lerp(haze, 0.35), hillDark = col(0x7ea35a).lerp(haze, 0.3);
+    ring(395, 180, a => 14 + 8 * Math.sin(a * 4 + 1) + 5 * Math.sin(a * 11 + 0.3) + 2 * Math.sin(a * 23), (y, top) => hillDark.clone().lerp(hillLight, Math.max(0, Math.min(1, y / Math.max(top, 1)))));
+    // A band of far-away forest: lots of little pointed tree tops.
+    const forest = col(0x36553b).lerp(haze, 0.35);
+    ring(370, 900, a => 4 + 2.5 * Math.abs(Math.sin(a * 140)) + 1.5 * Math.abs(Math.sin(a * 233 + 1)) + 1.5 * Math.sin(a * 6), () => forest);
+    const landMesh = new THREE.Mesh(land.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+    landMesh.renderOrder = 9;
+    group.add(landMesh);
 
     scene.add(group);
     return group; // game.js keeps it centred on the camera
@@ -149,13 +189,15 @@ export function buildGround(scene, points, anisotropy) {
     const size = Math.max(maxX - minX, maxZ - minZ) + 900;
     // Mowed stripes, like the grass at a real circuit. One texture repeat = two 8 m stripes.
     const grass = canvasTexture(256, (ctx, s) => {
-        ctx.fillStyle = '#5fa04a'; ctx.fillRect(0, 0, s / 2, s);
-        ctx.fillStyle = '#6aad52'; ctx.fillRect(s / 2, 0, s / 2, s);
-        const spots = ['#558f42', '#74b85b', '#4f8a3f', '#66a64f'];
-        for (let i = 0; i < 6000; i++) {
+        // Soft, sunny, slightly yellow green with only a hint of mowing stripes: calm, so the
+        // road and the car stand out.
+        ctx.fillStyle = '#93bb63'; ctx.fillRect(0, 0, s / 2, s);
+        ctx.fillStyle = '#98c068'; ctx.fillRect(s / 2, 0, s / 2, s);
+        const spots = ['#8cb45d', '#9fc56e', '#89b05a', '#9ac26a'];
+        for (let i = 0; i < 4000; i++) {
             ctx.fillStyle = spots[i % spots.length];
             ctx.globalAlpha = 0.5;
-            ctx.fillRect(Math.random() * s, Math.random() * s, 1.5, 1.5);
+            ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
         }
         ctx.globalAlpha = 1;
     }, { repeat: size / 16, anisotropy });
@@ -171,10 +213,10 @@ export function buildGround(scene, points, anisotropy) {
         const n = 0.45 * Math.sin(x * 0.011 + y * 0.007) + 0.3 * Math.sin(x * 0.023 - y * 0.031 + 1.3)
             + 0.25 * Math.sin(x * 0.061 + y * 0.047 + 4.1);            // -1 .. 1
         const dry = Math.max(0, Math.sin(x * 0.017 - y * 0.013 + 2.2)) ** 3; // a few sunburnt patches
-        const k = 0.94 + 0.1 * n;
-        colors[i * 3] = k * (1 + 0.22 * dry);
-        colors[i * 3 + 1] = k * (1 + 0.04 * dry);
-        colors[i * 3 + 2] = k * (1 - 0.25 * dry);
+        const k = 0.96 + 0.06 * n;
+        colors[i * 3] = k * (1 + 0.12 * dry);
+        colors[i * 3 + 1] = k * (1 + 0.03 * dry);
+        colors[i * 3 + 2] = k * (1 - 0.15 * dry);
     }
     plane.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const ground = new THREE.Mesh(plane, new THREE.MeshLambertMaterial({
@@ -195,13 +237,25 @@ export function buildGround(scene, points, anisotropy) {
 
 /** Grey grain that is multiplied on top of the vertex colours (road, kerbs, gravel, barriers). */
 function detailTexture(anisotropy) {
-    return canvasTexture(256, (ctx, s) => {
-        ctx.fillStyle = '#e0e0e0';
+    return canvasTexture(512, (ctx, s) => {
+        ctx.fillStyle = '#dedede';
         ctx.fillRect(0, 0, s, s);
-        const shades = ['#c4c4c4', '#f6f6f6', '#b4b4b4', '#ffffff', '#d2d2d2'];
-        for (let i = 0; i < 16000; i++) {
+        // Big soft blotches first (patched, worn tarmac), then fine grain (the stones in it).
+        for (let i = 0; i < 60; i++) {
+            const x = Math.random() * s, y = Math.random() * s, r = 20 + Math.random() * 60;
+            const light = Math.random() < 0.5;
+            const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, light ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)');
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+        // Kept subtle: the look is clean and flat, the grain only stops big areas looking plastic.
+        const shades = ['#d0d0d0', '#f0f0f0', '#c8c8c8', '#fafafa', '#dadada'];
+        for (let i = 0; i < 40000; i++) {
             ctx.fillStyle = shades[i % shades.length];
-            ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5);
+            const size = Math.random() < 0.9 ? 1 + Math.random() : 2 + Math.random() * 1.5;
+            ctx.fillRect(Math.random() * s, Math.random() * s, size, size);
         }
     }, { srgb: false, anisotropy });
 }
@@ -214,8 +268,10 @@ export function buildTrack(scene, track, frames, anisotropy) {
 
     const surfaceMat = new THREE.MeshLambertMaterial({ map: detailTexture(anisotropy), vertexColors: true });
 
-    const asphalt = col(0x5a5c63), rubber = col(0x46474d), white = col(0xf4f4f4), red = col(0xd4202a);
-    const gravel = col(0xd2bc8c), blue = col(0x1f4fbf);
+    // Warm, light grey asphalt, cream white and a brick red: soft colours that sit well together.
+    const asphalt = col(0x9b958e), rubber = col(0x8d8782), white = col(0xf1ece0), red = col(0xc23b2f);
+    const gravel = col(0xdcc89e);
+    const wood = col(0x7a5a3e), woodDark = col(0x5e4430), log = col(0x8a6a48), logEnd = col(0xd8b98a);
 
     for (let start = 0; start < n; start += CHUNK) {
         // Road, lines, kerbs, gravel and barriers of this piece of track all go into one mesh.
@@ -239,7 +295,7 @@ export function buildTrack(scene, track, frames, anisotropy) {
                 // Kerbs on corners, 2 m red/white blocks, sloping up a little towards the outside.
                 if (inCorner(i)) {
                     const [a, b] = s(hw, hw + kw);
-                    const color = i % 2 === 0 ? red : white;
+                    const color = Math.floor(i / 2) % 2 === 0 ? red : white;   // 4 m blocks
                     side < 0 ? strip(a, b, 0.07, 0.03, color, 0.9, 1, 2) : strip(a, b, 0.03, 0.07, color, 1, 0.9, 2);
                 }
                 // Gravel traps on the outside of corners.
@@ -248,18 +304,47 @@ export function buildTrack(scene, track, frames, anisotropy) {
                     strip(a, b, 0.015, 0.015, gravel, 1, 1, 1.5);
                 }
 
-                // Barrier: blue and white 4 m blocks, darker at the bottom (fake shading).
-                const color = Math.floor(i / 2) % 2 === 0 ? blue : white;
-                const inner = hw + margin, outer = inner + BARRIER_THICKNESS, H = BARRIER_HEIGHT;
+                // Barriers. The kart bounces off a wall at `inner` (see the C# physics); this is
+                // only what it looks like: a country circuit. Wooden post-and-rail fences, and on
+                // the outside of corners, where you'd hit it hardest, a pile of logs.
+                const inner = hw + margin, H = BARRIER_HEIGHT;
                 const p = (f, d, y) => at(f, side * d, y);
+                // A frame part of the way from f0 to f1 (for posts that sit between track points).
+                const mid = t => ({ x: f0.x + (f1.x - f0.x) * t, z: f0.z + (f1.z - f0.z) * t, rx: f0.rx + (f1.rx - f0.rx) * t, rz: f0.rz + (f1.rz - f0.rz) * t });
                 // On the left side everything is mirrored, so flip the corner order to keep faces pointing out.
-                const bq = (a, b, c, d, k) => side > 0
+                const face = (a, b, c, d, color, k) => side > 0
                     ? barriers.quad(a, b, c, d, color, k[0], k[1], k[2], k[3], 2)
                     : barriers.quad(b, a, d, c, color, k[1], k[0], k[3], k[2], 2);
-                const sides = [0.5, 1, 1, 0.5]; // bottom corners darker
-                bq(p(f0, inner, 0), p(f0, inner, H), p(f1, inner, H), p(f1, inner, 0), sides);   // facing the road
-                bq(p(f0, inner, H), p(f0, outer, H), p(f1, outer, H), p(f1, inner, H), [1.1, 1.1, 1.1, 1.1]); // top
-                bq(p(f1, outer, 0), p(f1, outer, H), p(f0, outer, H), p(f0, outer, 0), sides);   // back
+                const front = (g0, g1, d, y0, y1, color, kb = 1, kt = 1) => face(p(g0, d, y0), p(g0, d, y1), p(g1, d, y1), p(g1, d, y0), color, [kb, kt, kt, kb]);
+                const back = (g0, g1, d, y0, y1, color, kb = 1, kt = 1) => face(p(g1, d, y0), p(g1, d, y1), p(g0, d, y1), p(g0, d, y0), color, [kb, kt, kt, kb]);
+                const lid = (g0, g1, d0, d1, y, color, k = 1) => face(p(g0, d0, y), p(g0, d1, y), p(g1, d1, y), p(g1, d0, y), color, [k, k, k, k]);
+
+                if (outsideOf(i, side)) {
+                    // Logs: three round-ish (6-sided) logs lying along the track, two below, one on top.
+                    for (const [dc, yc, r] of [[inner + 0.3, 0.3, 0.3], [inner + 0.9, 0.3, 0.3], [inner + 0.6, 0.8, 0.28]]) {
+                        for (let k = 0; k < 6; k++) {
+                            const t0 = k / 6 * Math.PI * 2, t1 = (k + 1) / 6 * Math.PI * 2;
+                            const d0 = dc + Math.cos(t0) * r, y0 = yc + Math.sin(t0) * r, d1 = dc + Math.cos(t1) * r, y1 = yc + Math.sin(t1) * r;
+                            if (y0 < 0 && y1 < 0) continue;
+                            const light = 0.8 + 0.25 * Math.sin((t0 + t1) / 2);    // lighter on top
+                            // Going round the log the outward faces are (d0,y0)->(d1,y1) seen from outside.
+                            face(p(f0, d1, y1), p(f0, d0, y0), p(f1, d0, y0), p(f1, d1, y1), (i + k) % 7 === 0 ? logEnd : log, [light, light, light, light]);
+                        }
+                    }
+                } else {
+                    // Fence: two flat rails and a post every 2 m.
+                    for (const [y0, y1] of [[0.45, 0.62], [0.85, 1.02]]) {
+                        front(f0, f1, inner, y0, y1, wood, 0.85, 1);
+                        lid(f0, f1, inner, inner + 0.05, y1, wood, 1.15);
+                        back(f0, f1, inner + 0.05, y0, y1, woodDark, 0.8, 0.9);
+                    }
+                    const g0 = mid(0.42), g1 = mid(0.58), d0 = inner + 0.05, d1 = inner + 0.2;
+                    front(g0, g1, d0, 0, H, woodDark, 0.7, 1);
+                    back(g0, g1, d1, 0, H, woodDark, 0.7, 1);
+                    face(p(g1, d0, 0), p(g1, d0, H), p(g1, d1, H), p(g1, d1, 0), woodDark, [0.6, 0.85, 0.85, 0.6]);
+                    face(p(g0, d1, 0), p(g0, d1, H), p(g0, d0, H), p(g0, d0, 0), woodDark, [0.6, 0.85, 0.85, 0.6]);
+                    lid(g0, g1, d0, d1, H, wood, 1.1);
+                }
             }
         }
         const chunk = new THREE.Mesh(surface.build(), surfaceMat);
@@ -371,21 +456,21 @@ export function buildGrandstand(scene, track, frames) {
         for (const x of [-length / 2 + 0.3, 0, length / 2 - 0.3]) {
             parts.push({ geo: new THREE.BoxGeometry(0.3, 7, 0.3), color: 0x8a919b, pos: [x, 3.5, 0.6] });
         }
-        parts.push({ geo: new THREE.BoxGeometry(length + 1, 0.3, backZ + 0.6), color: 0xd92626, pos: [0, 7.1, backZ / 2], rot: [-0.08, 0, 0] });
+        parts.push({ geo: new THREE.BoxGeometry(length + 1, 0.3, backZ + 0.6), color: 0xb24a36, pos: [0, 7.1, backZ / 2], rot: [-0.08, 0, 0] });
         // Flags along the back of the roof: they catch the eye as you blast down the straight.
-        const flagColors = [0xe8412c, 0xffd23f, 0x2b6fd6, 0x2fa84f, 0xf4f4f4];
+        const flagColors = [0xc0583f, 0xe0bf63, 0x5a7ea6, 0x6f9460, 0xefe9dc];
         for (let i = 0; i < 7; i++) {
             const x = -length / 2 + 1 + i * (length - 2) / 6;
             parts.push({ geo: new THREE.CylinderGeometry(0.05, 0.05, 3, 5), color: 0xdddddd, pos: [x, 8.7, backZ] });
             parts.push({ geo: new THREE.BoxGeometry(1.1, 0.7, 0.04), color: flagColors[i % flagColors.length], pos: [x + 0.6, 9.8, backZ], rot: [0, 0.25, 0] });
         }
         // Sponsor stripe along the front of the roof.
-        parts.push({ geo: new THREE.BoxGeometry(length + 1, 0.45, 0.1), color: 0xffd23f, pos: [0, 6.95, -0.25] });
+        parts.push({ geo: new THREE.BoxGeometry(length + 1, 0.45, 0.1), color: 0xe0bf63, pos: [0, 6.95, -0.25] });
         const stand = new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
         stand.castShadow = stand.receiveShadow = true;
 
         // Fans: one InstancedMesh (one draw call) for all of them, each with its own shirt colour.
-        const shirts = [0xe8412c, 0x2b6fd6, 0xffd23f, 0xf4f4f4, 0x2fa84f, 0xff8a1f, 0x7a3fd1].map(c => new THREE.Color(c));
+        const shirts = [0xc0583f, 0x5a7ea6, 0xe0bf63, 0xefe9dc, 0x6f9460, 0xd08a4c, 0x8a6a8f].map(c => new THREE.Color(c));
         const perTier = 30;
         const fans = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.8, 0.35), new THREE.MeshLambertMaterial(), tiers * perTier);
         const m = new THREE.Matrix4();
@@ -421,46 +506,69 @@ export function buildGrandstand(scene, track, frames) {
  * (and out of the shadow area) are skipped as a group.
  */
 export function buildTrees(scene, trees, ...keepOut) {
-    const trunk = 0x7a4f31;
+    const trunk = 0x6e4a32;
+    // Flat-shaded, simple shapes in a calm palette: dark pines and golden poplars.
+    // A pine is a trunk and three stacked cones; a poplar is a tall, narrow, pointed crown.
     const pine = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.2, 0.3, 2.4, 6), color: trunk, pos: [0, 1.2, 0] },
-        { geo: new THREE.ConeGeometry(1.75, 3.0, 7), color: 0x2f7a3e, pos: [0, 3.0, 0], flat: true, shadeBottom: 0.35 },
-        { geo: new THREE.ConeGeometry(1.25, 2.6, 7), color: 0x37884a, pos: [0, 4.5, 0], flat: true, shadeBottom: 0.3 },
+        { geo: new THREE.CylinderGeometry(0.16, 0.24, 1.6, 6), color: trunk, pos: [0, 0.8, 0] },
+        { geo: new THREE.ConeGeometry(1.9, 3.0, 7), color: 0x2c4f3a, pos: [0, 2.6, 0], flat: true, shadeBottom: 0.35 },
+        { geo: new THREE.ConeGeometry(1.45, 2.7, 7), color: 0x30573f, pos: [0, 4.0, 0], flat: true, shadeBottom: 0.3 },
+        { geo: new THREE.ConeGeometry(0.95, 2.4, 7), color: 0x355e44, pos: [0, 5.3, 0], flat: true, shadeBottom: 0.25 },
     ]);
-    const round = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.22, 0.32, 2.6, 6), color: trunk, pos: [0, 1.3, 0] },
-        { geo: new THREE.IcosahedronGeometry(1.8, 0), color: 0x5a9a3c, pos: [0, 3.9, 0], scale: [1, 1.1, 1], flat: true, shadeBottom: 0.4 },
-        { geo: new THREE.IcosahedronGeometry(1.1, 0), color: 0x67a845, pos: [0.7, 4.8, 0.3], flat: true, shadeBottom: 0.3 },
+    const poplar = mergeParts([
+        { geo: new THREE.CylinderGeometry(0.14, 0.2, 1.4, 6), color: trunk, pos: [0, 0.7, 0] },
+        // A sphere stretched tall, with a cone on top for the pointed tip.
+        { geo: new THREE.IcosahedronGeometry(1.0, 1), color: 0xd4a043, pos: [0, 3.2, 0], scale: [1.05, 2.3, 1.05], flat: true, shadeBottom: 0.35 },
+        { geo: new THREE.ConeGeometry(0.75, 1.6, 7), color: 0xdcae52, pos: [0, 5.6, 0], flat: true },
     ]);
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-    const CELL = 120;
-    const cells = new Map();
+    // Extra pines further out, beyond everything the C# side placed (which stays near the
+    // track), so the circuit sits in a forest clearing. Cheap: no shadows, far away.
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const count = trees.length / 4;
     for (let i = 0; i < count; i++) {
-        const x = trees[i * 4], z = trees[i * 4 + 1], size = trees[i * 4 + 2], variant = trees[i * 4 + 3];
+        minX = Math.min(minX, trees[i * 4]); maxX = Math.max(maxX, trees[i * 4]);
+        minZ = Math.min(minZ, trees[i * 4 + 1]); maxZ = Math.max(maxZ, trees[i * 4 + 1]);
+    }
+    const list = [];
+    for (let i = 0; i < count; i++) list.push([trees[i * 4], trees[i * 4 + 1], trees[i * 4 + 2], trees[i * 4 + 3], true]);
+    if (count > 0) {
+        const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, rx = (maxX - minX) / 2, rz = (maxZ - minZ) / 2;
+        for (let i = 0; i < 420; i++) {
+            const h1 = Math.abs(Math.sin(i * 91.7) * 43758.5453) % 1, h2 = Math.abs(Math.sin(i * 17.3 + 4) * 23421.631) % 1;
+            const a = h1 * Math.PI * 2, out = 15 + h2 * 110;
+            const x = cx + Math.cos(a) * (rx + out), z = cz + Math.sin(a) * (rz + out);
+            list.push([x, z, 1.0 + h2 * 0.8, h1 < 0.8 ? 0 : 1, false]);
+        }
+    }
+
+    const CELL = 120;
+    const cells = new Map();
+    for (const t of list) {
+        const [x, z, , variant, near] = t;
         if (keepOut.some(a => a && Math.hypot(x - a.x, z - a.z) < a.radius)) continue;
-        const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${variant}`;
+        const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${variant},${near}`;
         if (!cells.has(key)) cells.set(key, []);
-        cells.get(key).push([x, z, size, variant]);
+        cells.get(key).push(t);
     }
 
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const tint = new THREE.Color();
-    for (const list of cells.values()) {
-        const mesh = new THREE.InstancedMesh(list[0][3] === 0 ? pine : round, material, list.length);
-        list.forEach(([x, z, size], i) => {
+    for (const group of cells.values()) {
+        const mesh = new THREE.InstancedMesh(group[0][3] === 0 ? pine : poplar, material, group.length);
+        group.forEach(([x, z, size], i) => {
             const hash = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
             q.setFromAxisAngle(up, hash * Math.PI * 2);
-            s.set(size, size * (0.9 + hash * 0.25), size);
+            s.set(size, size * (0.9 + hash * 0.3), size);
             m.compose(V(x, z, 0), q, s);
             mesh.setMatrixAt(i, m);
             // Slightly different shade per tree so the forest doesn't look copy-pasted.
-            tint.setRGB(0.85 + hash * 0.25, 0.9 + hash * 0.15, 0.8 + (1 - hash) * 0.2);
+            tint.setRGB(0.88 + hash * 0.2, 0.9 + hash * 0.15, 0.88 + (1 - hash) * 0.15);
             mesh.setColorAt(i, tint);
         });
         mesh.computeBoundingSphere();
-        mesh.castShadow = true;
+        mesh.castShadow = group[0][4];
         mesh.receiveShadow = false;
         scene.add(mesh);
     }
