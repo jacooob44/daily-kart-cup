@@ -45,6 +45,12 @@ namespace DailyKartCup.Tests
                 Assert.True(profile.FlatOutShare <= TrackGenerator.MaxFlatOutShare, $"day {day}: {profile.FlatOutShare:P0} flat out");
                 Assert.True(profile.BrakingZones >= TrackGenerator.MinBrakingZones, $"day {day}: {profile.BrakingZones} braking zones");
 
+                // With the day's own kart it is harder still: you can't be flat out for more
+                // than ~45% of the lap (on average only 20%), so most of it is about braking points and corner speed.
+                var dayProfile = new SpeedProfile(track, daily.Kart);
+                Assert.True(dayProfile.FlatOutShare <= 0.45f, $"day {day}: {dayProfile.FlatOutShare:P0} flat out with the day's kart");
+                Assert.True(dayProfile.BrakingZones >= 6, $"day {day}: {dayProfile.BrakingZones} braking zones with the day's kart");
+
                 // ...and the slowest corner really does force this day's kart to slow down.
                 float tightest = TrackGenerator.CornerRadii(track.Points, track.Spacing).Min();
                 Assert.True(tightest >= TrackGenerator.MinCornerRadius - 0.01f);
