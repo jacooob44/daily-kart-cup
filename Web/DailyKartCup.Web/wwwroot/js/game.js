@@ -27,7 +27,7 @@ import { softDot } from './geometry.js';
 import { buildCornerMarkers } from './coach.js';
 
 const DEG = Math.PI / 180;
-const COLORS = { kart: 0xe8412c, pbGhost: 0x9be7ff, friendGhost: 0xffd23f };
+const COLORS = { kart: 0xd2542c, pbGhost: 0x9be7ff, friendGhost: 0xffd23f };
 
 let tick = null;            // calls C#'s Tick (fast [JSExport] route, or JSON fallback)
 let renderer, scene, camera, sun, sky;
@@ -228,14 +228,21 @@ function updateHudText(frames, speedKmh, gapPb, gapRival) {
 // the bottom of the screen and the road rushes underneath: most of the feeling of speed.
 // "Far" is the older, higher view that shows more of the road ahead.
 const VIEWS = {
-    close: { distance: 3.6, height: 1.75, lookAhead: 8, lookHeight: 0.55, follow: 12, grow: 0.3, posFollow: 30 },
+    close: { distance: 3.15, height: 1.4, lookAhead: 9, lookHeight: 0.7, follow: 12, grow: 0.3, posFollow: 30 },
     far: { distance: 5.3, height: 2.0, lookAhead: 0, lookHeight: 1.0, follow: 7, grow: 0.9, posFollow: 14 },
 };
 let view = localStorage.getItem('dkc-view') === 'far' ? 'far' : 'close';
+// C hides or shows the corner coach (the next-corner and how-did-it-go messages).
+document.body.classList.toggle('coach-off', localStorage.getItem('dkc-coach') === 'off');
 function onViewKey(e) {
-    if (e.repeat || e.code !== 'KeyV') return;
-    view = view === 'close' ? 'far' : 'close';
-    localStorage.setItem('dkc-view', view);
+    if (e.repeat) return;
+    if (e.code === 'KeyV') {
+        view = view === 'close' ? 'far' : 'close';
+        localStorage.setItem('dkc-view', view);
+    } else if (e.code === 'KeyC') {
+        const off = document.body.classList.toggle('coach-off');
+        localStorage.setItem('dkc-coach', off ? 'off' : 'on');
+    }
 }
 
 function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
