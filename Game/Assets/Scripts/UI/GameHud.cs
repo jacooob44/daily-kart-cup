@@ -77,7 +77,7 @@ namespace DailyKartCup.UI
             GUI.Label(new Rect(36, 98, 400, 30), $"Kart: {d.KartName}", label);
             var r = d.Ratings;
             GUI.Label(new Rect(36, 128, 400, 30),
-                $"Speed {Stars(r.Speed)}  Accel {Stars(r.Acceleration)}  Grip {Stars(r.Grip)}  Drift {Stars(r.Drift)}", small);
+                $"Speed {Stars(r.Speed)}  Accel {Stars(r.Acceleration)}  Grip {Stars(r.Grip)}  Brakes {Stars(r.Braking)}", small);
         }
 
         void DrawTimer(float width)
@@ -164,7 +164,7 @@ namespace DailyKartCup.UI
         void DrawHints()
         {
             GUI.Label(new Rect(20, 1040, 900, 30),
-                "W/S throttle & brake · A/D steer · Space drift · R restart · G ghosts" +
+                "W/S throttle & brake · A/D steer · R restart · G ghosts" +
                 (race.ShowGhosts ? "" : " (hidden)"), small);
         }
 

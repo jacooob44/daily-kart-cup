@@ -36,7 +36,7 @@ let debug = null;
 
 const tmpTarget = new THREE.Vector3(), tmpDesired = new THREE.Vector3();
 const cam = { yaw: 0, pos: new THREE.Vector3(), fov: 62, shake: 0 };
-const fx = { lastSpeed: 0, smokeDebt: 0, sparkDebt: 0, boost: 0, wasBoostReady: false };
+const fx = { lastSpeed: 0, smokeDebt: 0 };
 
 // ---------- Talking to C# ----------
 
@@ -79,23 +79,14 @@ const wheelPos = { x: 0, z: 0 };
 // ---------- Effects ----------
 
 function updateEffects(out, c, dt) {
-    const speed = out[3], driftDir = out[4], boostLevel = out[5], boostReady = boostLevel >= 1, lateral = out[19], runOff = out[20] === 1;
+    const speed = out[3], atLimit = out[5] === 1, lateral = out[19], runOff = out[20] === 1;
     const racing = out[15] === 1;
-
-    // Drift boost: released a drift while the sparks were orange (small) or purple (big).
-    // (A drift lost against a wall also ends the drift, but then the speed drops instead.)
-    if (fx.wasBoostReady && driftDir === 0 && speed >= fx.lastSpeed - 1) fx.boost = fx.wasBoostReady === 2 ? 1.2 : 0.7;
-    fx.wasBoostReady = boostReady ? boostLevel : 0;
-    fx.boost = Math.max(0, fx.boost - dt);
-    const flame = kart.userData.flame;
-    flame.visible = fx.boost > 0;
-    if (flame.visible) flame.scale.set(1, 0.7 + Math.random() * 0.6 + fx.boost, 1);
 
     const decel = (fx.lastSpeed - speed) / Math.max(dt, 1e-3);   // km/h lost per second
     fx.lastSpeed = speed;
-    const hardBrake = c.throttle < 0 && decel > 30 && speed > 25;
-    const sliding = Math.abs(lateral) > 2.2 && speed > 15;
-    const skidding = racing && !runOff && (driftDir !== 0 || sliding || hardBrake);
+    const hardBrake = c.throttle < -0.5 && decel > 40 && speed > 30;
+    const sliding = Math.abs(lateral) > 1.5 && speed > 20;
+    const skidding = racing && !runOff && (sliding || hardBrake || (atLimit && speed > 35));
 
     // Skid marks from both rear wheels.
     if (skidding) {
@@ -107,9 +98,9 @@ function updateEffects(out, c, dt) {
     // Backwards direction of the kart (three.js coordinates).
     const bx = Math.sin(kart.rotation.y), bz = Math.cos(kart.rotation.y);
 
-    // Smoke (on the road) or dust (on grass and gravel).
+    // Tyre smoke (on the road) or dust (on grass and gravel).
     const dusty = runOff && speed > 8;
-    const smokeRate = dusty ? 50 : skidding ? 26 : 0;
+    const smokeRate = dusty ? 50 : skidding ? 18 : 0;
     fx.smokeDebt += smokeRate * dt;
     while (fx.smokeDebt >= 1) {
         fx.smokeDebt--;
@@ -125,27 +116,25 @@ function updateEffects(out, c, dt) {
         }
     }
 
-    // Sparks while drifting (blue, orange when the small boost is ready, purple for the big one) and during the boost.
-    const sparkRate = driftDir !== 0 ? 70 : fx.boost > 0 ? 50 : 0;
-    fx.sparkDebt += sparkRate * dt;
-    while (fx.sparkDebt >= 1) {
-        fx.sparkDebt--;
-        const orange = boostLevel === 1 || fx.boost > 0;
-        const purple = boostLevel === 2;
-        const [lx, lz] = fx.boost > 0 ? [0.5, 1.4] : REAR_WHEELS[Math.random() < 0.5 ? 0 : 1];
-        kartPoint(lx, lz + 0.15, wheelPos);
-        const side = (Math.random() - 0.5) * 3;
-        sparks.spawn(wheelPos.x, fx.boost > 0 ? 0.55 : 0.08, wheelPos.z,
-            bx * 4 + bz * side, 1.5 + Math.random() * 2.5, bz * 4 - bx * side,
-            0.12 + Math.random() * 0.08, -0.1, 0.18 + Math.random() * 0.15,
-            purple ? 0.8 : orange ? 1.0 : 0.45, purple ? 0.35 : orange ? 0.6 : 0.85, purple ? 1.0 : orange ? 0.15 : 1.0, 1, 3);
+    // Sparks when the kart hits a barrier, more the harder the hit.
+    const impact = out[6];
+    if (impact > 2) {
+        for (let i = 0; i < Math.min(30, impact * 3); i++) {
+            const [lx, lz] = REAR_WHEELS[i % 2];
+            kartPoint(lx, lz - 1.2, wheelPos);
+            const side = (Math.random() - 0.5) * 6;
+            sparks.spawn(wheelPos.x, 0.3, wheelPos.z,
+                bx * 3 + bz * side, 1.5 + Math.random() * 3, bz * 3 - bx * side,
+                0.15 + Math.random() * 0.1, -0.1, 0.25 + Math.random() * 0.2,
+                1.0, 0.75, 0.3, 1, 3);
+        }
     }
 
     // Particle size in pixels depends on the screen height and field of view.
     const pixelScale = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
     const maxSize = renderer.domElement.height * 0.18;
     smoke.update(dt, pixelScale, maxSize);
-    sparks.update(dt, pixelScale, maxSize);
+    sparks.update(dt, pixelScale, maxSize);   // sparks only come from wall hits now
 }
 
 // ---------- Loop ----------
@@ -158,19 +147,20 @@ function frame(now) {
     // Read the controls as late as possible, right before the physics, for the least input lag.
     const c = readControls(debug && debug.control);
     const t0 = performance.now();
-    const out = tick(dt, c.throttle, c.steer, c.drift, c.restart, c.toggleGhosts);
+    const out = tick(dt, c.throttle, c.steer, c.restart, c.toggleGhosts);
     const t1 = performance.now();
     if (!out || out.length < 24) return;
     if (debug) debug.state = out;
 
-    const [x, z, yaw, speedKmh, driftDir, , impact] = out;
+    const [x, z, yaw, speedKmh, wheel, , impact] = out;
     updateHudText(out[17], speedKmh, out[21], out[22]);
     placeKart(kart, x, z, yaw);
-    kart.rotation.z = driftDir * 0.06;            // lean into drifts
+    // Body roll: the kart leans out of the corner a little, more the faster and harder it turns.
+    kart.rotation.z = -wheel * Math.min(1, speedKmh / 90) * 0.05;
     const spin = (speedKmh / 3.6) * dt / 0.3;
     for (const w of kart.userData.wheels) {
         w.wheel.rotation.x -= spin;
-        if (w.front) w.pivot.rotation.y = -c.steer * 0.35;
+        if (w.front) w.pivot.rotation.y = -wheel * 0.35;
     }
 
     pbGhost.visible = out[7] === 1;
@@ -232,7 +222,7 @@ function updateHudText(frames, speedKmh, gapPb, gapRival) {
 }
 
 function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
-    // 0 standing still .. 1 at top speed (a bit more during a boost).
+    // 0 standing still .. 1 at top speed.
     const pace = Math.max(0, speedKmh / Math.max(topKmh, 1));
     // Low and close behind the kart: the road rushes past, which is most of the feeling of speed.
     // At speed the camera drops back a little, so you can still see the next corner coming.
@@ -250,25 +240,23 @@ function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
 
     if (impact > 3) cam.shake = Math.min(0.4, cam.shake + impact * 0.03);
     cam.shake *= Math.exp(-8 * dt);
-    // A faint buzz near top speed, like a kart's stiff chassis on the tarmac.
-    const buzz = Math.max(0, pace - 0.75) * 0.05 + fx.boost * 0.03;
     camera.position.copy(cam.pos);
-    camera.position.x += (Math.random() - 0.5) * (cam.shake + buzz);
-    camera.position.y += (Math.random() - 0.5) * (cam.shake + buzz);
+    camera.position.x += (Math.random() - 0.5) * cam.shake;
+    camera.position.y += (Math.random() - 0.5) * cam.shake;
     camera.lookAt(target.x, 1.0, target.z);
 
-    // Widen the view with speed (and more in a boost): things at the edges rush past faster.
-    const fov = 60 + 18 * Math.min(1.15, pace) ** 2 + fx.boost * 6;
+    // Widen the view a little with speed: things at the edges rush past faster.
+    const fov = 62 + 10 * Math.min(1, pace) ** 2;
     cam.fov += (fov - cam.fov) * (1 - Math.exp(-4 * dt));
     if (Math.abs(camera.fov - cam.fov) > 0.01) {
         camera.fov = cam.fov;
         camera.updateProjectionMatrix();
     }
-    drawSpeedLines(Math.max(0, (pace - 0.7) / 0.3) * 0.6 + fx.boost, dt);
+    drawSpeedLines(Math.max(0, (pace - 0.85) / 0.15) * 0.4, dt);
 }
 
 // ---------- Speed lines ----------
-// Thin streaks rushing out from the middle of the screen near top speed and in boosts.
+// Thin streaks rushing out from the middle of the screen near top speed.
 // A plain 2D canvas over the 3D view at half resolution: cheap, and no extra 3D work.
 let lines = null, linesCtx = null, linesVisible = false;
 function drawSpeedLines(intensity, dt) {

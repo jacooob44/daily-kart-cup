@@ -85,16 +85,16 @@ public partial class GameScreen : IAsyncDisposable
     /// Same as <see cref="Tick"/>, but goes through JSON.
     /// </summary>
     [JSInvokable("Tick")]
-    public double[] TickJson(double dt, float throttle, float steer, bool drift, bool restart, bool toggleGhosts) =>
-        Tick(dt, throttle, steer, drift, restart, toggleGhosts);
+    public double[] TickJson(double dt, float throttle, float steer, bool restart, bool toggleGhosts) =>
+        Tick(dt, throttle, steer, restart, toggleGhosts);
 
     /// <summary>Called by game.js every animation frame. Returns what to draw (see game.js for the layout).</summary>
-    internal double[] Tick(double dt, float throttle, float steer, bool drift, bool restart, bool toggleGhosts)
+    internal double[] Tick(double dt, float throttle, float steer, bool restart, bool toggleGhosts)
     {
         if (restart) race.Restart();
         if (toggleGhosts) race.ToggleGhosts();
 
-        var input = new KartInputFrame { Throttle = throttle, Steer = steer, Drift = drift };
+        var input = new KartInputFrame { Throttle = throttle, Steer = steer };
 
         // Hold everything while the "pick a name" box is open.
         if (Online.Status == OnlineStatus.NeedsName) dt = 0;
@@ -112,7 +112,6 @@ public partial class GameScreen : IAsyncDisposable
         Vec2 position = Vec2.Lerp(race.PreviousPosition, race.Kart.Position, alpha);
         float yaw = Angles.Lerp(race.PreviousYaw, race.Kart.Motion.Yaw, alpha);
         var motion = race.Kart.Motion;
-        int boostLevel = KartSimulation.BoostLevel(motion, daily.Kart);
 
         double ghostFrame = race.State switch
         {
@@ -142,8 +141,8 @@ public partial class GameScreen : IAsyncDisposable
         double[] o = frameOut;
         o[0] = position.X; o[1] = position.Z; o[2] = yaw;              // kart
         o[3] = race.Kart.SpeedKmh;
-        o[4] = motion.IsDrifting ? motion.DriftDirection : 0;
-        o[5] = boostLevel;                                              // 0 none, 1 small, 2 big boost ready
+        o[4] = motion.Steer;                                             // steering wheel -1..1 (front wheels, body roll)
+        o[5] = motion.AtGripLimit ? 1 : 0;                               // tyres at the limit (understeer): squeal smoke
         o[6] = race.Kart.LastImpactSpeed;
         o[7] = showPb ? 1 : 0; o[8] = px; o[9] = pz; o[10] = pyaw;      // personal best ghost
         o[11] = showFriend ? 1 : 0; o[12] = fx; o[13] = fz; o[14] = fyaw; // friend ghost

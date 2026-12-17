@@ -91,18 +91,6 @@ export function makeKart(scene, color, ghost, blobTexture) {
     blob.renderOrder = 1;
     kart.add(blob);
 
-    // Exhaust flame for the drift boost (hidden until then).
-    if (!ghost) {
-        const flame = new THREE.Mesh(
-            new THREE.ConeGeometry(0.11, 0.7, 8),
-            new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-        flame.rotation.x = -Math.PI / 2;    // point backwards (+z)
-        flame.position.set(0.5, 0.55, 1.62);
-        flame.visible = false;
-        kart.add(flame);
-        kart.userData.flame = flame;
-    }
-
     kart.userData.wheels = wheels;
     scene.add(kart);
     return kart;

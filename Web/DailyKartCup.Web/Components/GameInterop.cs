@@ -22,6 +22,6 @@ public static partial class GameInterop
     [JSExport]
     [SupportedOSPlatform("browser")]
     [return: JSMarshalAs<JSType.Array<JSType.Number>>]
-    public static double[] Tick(double dt, double throttle, double steer, bool drift, bool restart, bool toggleGhosts) =>
-        Current?.Tick(dt, (float)throttle, (float)steer, drift, restart, toggleGhosts) ?? Empty;
+    public static double[] Tick(double dt, double throttle, double steer, bool restart, bool toggleGhosts) =>
+        Current?.Tick(dt, (float)throttle, (float)steer, restart, toggleGhosts) ?? Empty;
 }

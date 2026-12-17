@@ -49,7 +49,7 @@ def stars(n: int) -> str:
 # Corner tightness -> colour. Same thresholds as TrackGenerator.cs.
 SPEED_COLOURS = [
     (22, "#dc2626", "hairpin: brake hard"),
-    (45, "#f97316", "tight: brake or drift"),
+    (45, "#f97316", "tight: brake hard"),
     (150, "#eab308", "fast bend"),
     (float("inf"), "#16a34a", "straight: flat out"),
 ]
@@ -102,7 +102,7 @@ def draw_track(ax, daily: dict) -> None:
     ax.set_title(
         f"#{daily['dayNumber']} {daily['date']}  {track['name']}  ({track['length']:.0f} m)\n"
         f"{kart['name']}  spd {stars(kart['speedStars'])} acc {stars(kart['accelerationStars'])} "
-        f"grip {stars(kart['gripStars'])} drift {stars(kart['driftStars'])}",
+        f"grip {stars(kart['gripStars'])} brakes {stars(kart['brakingStars'])}",
         fontsize=8, family="monospace")
     ax.set_aspect("equal")
     ax.axis("off")

@@ -15,7 +15,7 @@ namespace DailyKartCup.Core
     ///
     /// The track generator uses this to throw away tracks where you'd just hold the throttle,
     /// and the tests use it to check that tracks have enough braking zones.
-    /// It follows the centre line and ignores drifting, so a good driver beats it a little.
+    /// It follows the centre line, so a good driver who uses the whole road beats it a little.
     /// </summary>
     public sealed class SpeedProfile
     {

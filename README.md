@@ -102,7 +102,6 @@ On the **Game Bootstrap** component you can set:
 | Throttle | W / Up | Right trigger |
 | Brake / reverse | S / Down | Left trigger |
 | Steer | A D / Left Right | Left stick |
-| Drift (hold while turning, release for a boost) | Space / Left Shift | A / Right bumper |
 | Restart instantly | R | View / Select |
 | Show / hide ghosts | G | |
 | Debug overlay (Unity only) | F1 | |
@@ -115,7 +114,7 @@ On phones and tablets the browser game shows touch buttons.
 dotnet test
 ```
 
-80 tests: kart physics, track generator (a whole year of tracks: at most half of each lap
+77 tests: kart physics, track generator (a whole year of tracks: at most half of each lap
 flat out, at least 5 braking zones, no endless straights), a robot driver showing a clean
 lap beats a sloppy one and never braking ends off the track, lap checking and anti-cheat,
 live gaps to ghosts, ghost format, and the API end to end (sign-up, laps, leaderboards,
@@ -166,10 +165,17 @@ slide back into forward speed. What makes it a driving game rather than "hold W"
   √(grip × radius): hairpins need hard braking, medium corners a lift, sweepers are flat out.
 - **Acceleration fades near top speed**, like a real engine. A slow corner exit costs you
   all the way down the next straight, so the braking point and exit speed matter.
-- **Drifting is a trade.** It raises the grip limit (tighter line at speed) but scrubs
-  speed while you slide. Let go after 0.7 s for a small boost (orange sparks) or 1.6 s for
-  a big one (purple). Touch a wall or the grass and the drift and its boost are lost.
+- **No drifting, no boosts: grip racing like F1.** Tyres can brake or turn, not both at
+  full strength (the "friction circle"), so braking hard while turning costs grip. Brake
+  in a straight line, turn in, then get back on the throttle.
+- **Understeer.** Steer harder than the tyres allow and the kart just washes wide and
+  scrubs speed. Smooth inputs are faster.
+- **Smooth keyboard steering.** A key is on or off, so the steering wheel follows it over
+  a fraction of a second instead of snapping to full lock.
 - **Walls hurt.** A crash costs speed in proportion to how hard you hit.
+- **Tracks don't change when the handling does.** The generator judges tracks with its own
+  fixed reference kart (`TrackGenerator.ReferenceKart`), so retuning the karts never
+  changes today's track or its leaderboard.
 
 All the numbers are in `KartTuning` and can be tweaked live in the Inspector.
 
@@ -181,8 +187,8 @@ All the numbers are in `KartTuning` and can be tweaked live in the Inspector.
   just ahead of you, or the player just ahead on the world board). `LapProgress` tracks how
   far round the lap you are; `LapTimeline` knows when the ghost was at the same spot.
 - Leaderboards show the gap to the leader.
-- Sense of speed: low camera, field of view that widens with speed, speed lines and a
-  little buzz near top speed and in boosts.
+- Sense of speed: low camera, a field of view that widens a little with speed, and speed
+  lines near top speed.
 
 ### No lag
 
@@ -234,7 +240,7 @@ Step-by-step guide: **[docs/HOSTING.md](docs/HOSTING.md)**. In short:
 
 ## Ideas for later
 
-- Real kart models, sounds and particles (drift sparks, boost flames)
+- Real kart models, sounds and particles
 - UI Toolkit menus instead of the IMGUI placeholder UI
 - EF Core migrations instead of `EnsureCreated`
 - Touch controls for phones
