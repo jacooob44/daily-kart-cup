@@ -1,5 +1,6 @@
 // The cars: yours, and the see-through ghosts. A chunky cartoon take on a Formula car:
-// big slicks, a wide front wing, a tall rear wing and a halo. (The code still says "kart".)
+// round body, big slicks, rounded sidepods, slim wings and a halo, in warm satin colours.
+// (The code still says "kart".)
 //
 // Each car body is ONE merged mesh (see geometry.js), plus four wheels that need to spin
 // and steer on their own. That is 5 draw calls per kart instead of the 11 we had before.
@@ -8,12 +9,12 @@
 import * as THREE from '../lib/three/three.module.min.js';
 import { mergeParts } from './geometry.js';
 
-const DARK = 0x1c1c1e, METAL = 0x9aa0a8, TYRE = 0x161616;
+const DARK = 0x1c1c1e, METAL = 0x9aa0a8, TYRE = 0x2a2420;
 
 function bodyParts(color, accent, helmet) {
     const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
     const cyl = (rt, rb, h, seg = 12) => new THREE.CylinderGeometry(rt, rb, h, seg);
-    const WHITE = 0xf4f4f4, CARBON = 0x202226;
+    const CARBON = 0x2e2926;
     // A tapered block: a 4-sided cylinder on its side. `front` and `back` are the widths at each end.
     const taper = (front, back, h, d) => new THREE.CylinderGeometry(back / Math.SQRT2, front / Math.SQRT2, d, 4, 1)
         .rotateY(Math.PI / 4).rotateX(Math.PI / 2).scale(1, h / ((front + back) / 2), 1);
@@ -26,60 +27,61 @@ function bodyParts(color, accent, helmet) {
         g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
         return { geo: g, color: CARBON };
     };
+    // A round tube along the car (z), tapering from `back` radius to `front` radius, squashed to `squash` height.
+    const tube = (front, back, len, squash = 1, seg = 14) =>
+        new THREE.CylinderGeometry(back, front, len, seg, 1).rotateX(Math.PI / 2).scale(1, squash, 1);
+    const capsule = (r, len, sx = 1, sy = 1) =>
+        new THREE.CapsuleGeometry(r, len, 4, 12).rotateX(Math.PI / 2).scale(sx, sy, 1);
     return [
         // Floor and diffuser.
-        { geo: box(1.25, 0.05, 2.3), color: CARBON, pos: [0, 0.14, 0.15] },
-        { geo: box(1.0, 0.2, 0.35), color: CARBON, pos: [0, 0.2, 1.3], rot: [0.35, 0, 0] },
-        // Monocoque: long, narrow, tapering towards the nose.
-        { geo: taper(0.34, 0.62, 0.34, 1.5), color, pos: [0, 0.38, -0.55] },
-        { geo: box(0.62, 0.38, 1.0), color, pos: [0, 0.42, 0.55] },
-        { geo: taper(0.12, 0.34, 0.2, 0.6), color, pos: [0, 0.3, -1.55], rot: [-0.12, 0, 0] },   // nose tip
-        { geo: new THREE.SphereGeometry(0.075, 10, 8), color, pos: [0, 0.26, -1.85] },
-        { geo: box(0.5, 0.02, 0.6), color: WHITE, pos: [0, 0.556, -0.6], rot: [-0.08, 0, 0] },  // white stripe on top
-        { geo: cyl(0.11, 0.11, 0.02, 16), color: WHITE, pos: [0, 0.52, -1.05], rot: [-0.08, 0, 0] }, // number dot
-        { geo: cyl(0.075, 0.075, 0.025, 16), color: 0x161616, pos: [0, 0.525, -1.05], rot: [-0.08, 0, 0] },
-        // Front wing: a wide main plane, an accent flap and tall endplates.
-        { geo: box(1.95, 0.05, 0.42), color: CARBON, pos: [0, 0.16, -1.88] },
-        { geo: box(1.7, 0.04, 0.2), color: accent, pos: [0, 0.24, -1.76], rot: [-0.35, 0, 0] },
-        { geo: box(0.05, 0.26, 0.5), color: accent, pos: [-0.98, 0.23, -1.86] },
-        { geo: box(0.05, 0.26, 0.5), color: accent, pos: [0.98, 0.23, -1.86] },
-        { geo: box(0.06, 0.18, 0.1), color: CARBON, pos: [-0.12, 0.22, -1.72] },               // wing pylons
-        { geo: box(0.06, 0.18, 0.1), color: CARBON, pos: [0.12, 0.22, -1.72] },
-        // Sidepods with dark air intakes and a white flash.
-        { geo: taper(0.3, 0.24, 0.32, 1.0), color, pos: [-0.42, 0.36, 0.2] },
-        { geo: taper(0.3, 0.24, 0.32, 1.0), color, pos: [0.42, 0.36, 0.2] },
-        { geo: box(0.24, 0.2, 0.04), color: 0x0d0d10, pos: [-0.42, 0.38, -0.31] },
-        { geo: box(0.24, 0.2, 0.04), color: 0x0d0d10, pos: [0.42, 0.38, -0.31] },
-        { geo: box(0.02, 0.1, 0.6), color: WHITE, pos: [-0.565, 0.4, 0.2] },
-        { geo: box(0.02, 0.1, 0.6), color: WHITE, pos: [0.565, 0.4, 0.2] },
-        // Engine cover rising behind the driver, air box above the helmet, and a shark fin.
-        { geo: taper(0.4, 0.22, 0.42, 1.1), color, pos: [0, 0.72, 0.75], rot: [0.12, 0, 0] },
-        { geo: box(0.2, 0.18, 0.08), color: 0x0d0d10, pos: [0, 0.9, 0.18] },                    // air box mouth
-        { geo: box(0.03, 0.24, 0.75), color: accent, pos: [0, 0.9, 0.9] },                     // shark fin
-        // Rear wing: big and bold, in the accent colour, on a dark pylon.
-        { geo: box(0.08, 0.36, 0.18), color: CARBON, pos: [0, 0.68, 1.3] },
-        { geo: box(1.45, 0.06, 0.38), color: CARBON, pos: [0, 0.86, 1.32], rot: [-0.18, 0, 0] },
-        { geo: box(1.45, 0.05, 0.2), color: accent, pos: [0, 0.95, 1.47], rot: [-0.5, 0, 0] },
-        { geo: box(0.05, 0.44, 0.62), color, pos: [-0.74, 0.78, 1.36] },                        // endplates
-        { geo: box(0.05, 0.44, 0.62), color, pos: [0.74, 0.78, 1.36] },
-        { geo: box(0.055, 0.1, 0.63), color: WHITE, pos: [-0.74, 0.97, 1.36] },
-        { geo: box(0.055, 0.1, 0.63), color: WHITE, pos: [0.74, 0.97, 1.36] },
-        { geo: box(0.14, 0.08, 0.04), color: 0xff2a1a, pos: [0, 0.34, 1.5] },                    // rain light
+        { geo: box(1.2, 0.05, 2.3), color: CARBON, pos: [0, 0.14, 0.15] },
+        { geo: box(0.95, 0.18, 0.32), color: CARBON, pos: [0, 0.2, 1.3], rot: [0.35, 0, 0] },
+        // Body: one smooth, round tube from the cockpit to a bullet nose.
+        { geo: tube(0.2, 0.32, 1.5, 0.85), color, pos: [0, 0.42, -0.55] },
+        { geo: tube(0.07, 0.2, 0.7, 0.85), color, pos: [0, 0.38, -1.62], rot: [-0.06, 0, 0] },
+        { geo: new THREE.SphereGeometry(0.07, 12, 8), color, pos: [0, 0.36, -1.97] },
+        { geo: capsule(0.33, 0.9, 1, 0.9), color, pos: [0, 0.45, 0.55] },
+        // A cream band along the top and a round number disc on the nose.
+        { geo: tube(0.07, 0.11, 1.5, 0.4, 10), color: accent, pos: [0, 0.65, -0.55] },
+        { geo: cyl(0.12, 0.12, 0.02, 18), color: accent, pos: [0, 0.6, -1.05], rot: [-0.12, 0, 0] },
+        { geo: cyl(0.075, 0.075, 0.025, 18), color: 0x2a2320, pos: [0, 0.605, -1.05], rot: [-0.12, 0, 0] },
+        // Front wing: a slim plane and rounded endplates in the cream accent.
+        { geo: box(1.9, 0.045, 0.36), color, pos: [0, 0.17, -1.9] },
+        { geo: box(1.6, 0.035, 0.16), color: accent, pos: [0, 0.23, -1.8], rot: [-0.3, 0, 0] },
+        { geo: capsule(0.06, 0.3, 0.6, 1.8), color: accent, pos: [-0.96, 0.22, -1.88] },
+        { geo: capsule(0.06, 0.3, 0.6, 1.8), color: accent, pos: [0.96, 0.22, -1.88] },
+        { geo: box(0.05, 0.16, 0.1), color: CARBON, pos: [-0.1, 0.25, -1.72] },
+        { geo: box(0.05, 0.16, 0.1), color: CARBON, pos: [0.1, 0.25, -1.72] },
+        // Sidepods: soft, rounded pods with a dark intake mouth.
+        { geo: capsule(0.17, 0.7, 1.05, 0.95), color, pos: [-0.44, 0.36, 0.25] },
+        { geo: capsule(0.17, 0.7, 1.05, 0.95), color, pos: [0.44, 0.36, 0.25] },
+        { geo: cyl(0.12, 0.12, 0.04, 12), color: 0x1a1512, pos: [-0.44, 0.37, -0.29], rot: [Math.PI / 2, 0, 0] },
+        { geo: cyl(0.12, 0.12, 0.04, 12), color: 0x1a1512, pos: [0.44, 0.37, -0.29], rot: [Math.PI / 2, 0, 0] },
+        // Engine cover sweeping down to the back, with a round air intake above the driver.
+        { geo: tube(0.1, 0.24, 1.0, 1.25), color, pos: [0, 0.66, 0.78], rot: [0.16, 0, 0] },
+        { geo: cyl(0.09, 0.09, 0.08, 12), color: 0x1a1512, pos: [0, 0.86, 0.22], rot: [Math.PI / 2, 0, 0] },
+        { geo: box(0.025, 0.18, 0.6), color: accent, pos: [0, 0.86, 0.9] },                     // fin
+        // Rear wing: low and wide, on a slim pylon.
+        { geo: box(0.07, 0.3, 0.16), color: CARBON, pos: [0, 0.64, 1.32] },
+        { geo: box(1.35, 0.06, 0.36), color, pos: [0, 0.82, 1.34], rot: [-0.15, 0, 0] },
+        { geo: box(1.35, 0.04, 0.16), color: accent, pos: [0, 0.9, 1.48], rot: [-0.45, 0, 0] },
+        { geo: capsule(0.05, 0.4, 0.6, 2.6), color: CARBON, pos: [-0.69, 0.79, 1.38] },
+        { geo: capsule(0.05, 0.4, 0.6, 2.6), color: CARBON, pos: [0.69, 0.79, 1.38] },
+        { geo: box(0.12, 0.07, 0.04), color: 0xff4a2a, pos: [0, 0.34, 1.48] },                   // rain light
         // Suspension arms to the wheels.
-        rod(-0.17, 0.4, -1.12, -0.7, 0.33, -1.1), rod(0.17, 0.4, -1.12, 0.7, 0.33, -1.1),
-        rod(-0.17, 0.28, -0.95, -0.7, 0.3, -1.1), rod(0.17, 0.28, -0.95, 0.7, 0.3, -1.1),
+        rod(-0.17, 0.42, -1.1, -0.7, 0.33, -1.1), rod(0.17, 0.42, -1.1, 0.7, 0.33, -1.1),
+        rod(-0.17, 0.3, -0.95, -0.7, 0.3, -1.1), rod(0.17, 0.3, -0.95, 0.7, 0.3, -1.1),
         rod(-0.3, 0.45, 0.95, -0.6, 0.4, 0.95), rod(0.3, 0.45, 0.95, 0.6, 0.4, 0.95),
         // Mirrors.
-        { geo: box(0.16, 0.08, 0.04), color: CARBON, pos: [-0.42, 0.66, -0.3] },
-        { geo: box(0.16, 0.08, 0.04), color: CARBON, pos: [0.42, 0.66, -0.3] },
-        // Cockpit, driver and the halo over their head.
-        { geo: box(0.4, 0.06, 0.62), color: 0x0d0d10, pos: [0, 0.6, -0.05] },
-        { geo: box(0.3, 0.14, 0.2), color: accent, pos: [0, 0.66, -0.32] },                     // shoulders
-        { geo: new THREE.SphereGeometry(0.22, 16, 12), color: WHITE, pos: [0, 0.8, -0.05] },       // helmet
-        { geo: new THREE.SphereGeometry(0.223, 16, 12, 0, Math.PI * 2, 0, 0.8), color: helmet, pos: [0, 0.8, -0.05] },
-        { geo: new THREE.SphereGeometry(0.226, 14, 10, -0.75, 1.5, 1.2, 0.55), color: 0x101418, pos: [0, 0.8, -0.05], rot: [0, Math.PI, 0] }, // visor
-        { geo: new THREE.TorusGeometry(0.3, 0.035, 6, 20, Math.PI), color: CARBON, pos: [0, 0.92, -0.02], rot: [-Math.PI / 2, 0, 0] },
-        { geo: box(0.05, 0.36, 0.05), color: CARBON, pos: [0, 0.76, -0.36], rot: [0.35, 0, 0] }, // halo pillar
+        { geo: capsule(0.04, 0.08, 1.6, 0.9), color, pos: [-0.38, 0.66, -0.32], rot: [0, Math.PI / 2, 0] },
+        { geo: capsule(0.04, 0.08, 1.6, 0.9), color, pos: [0.38, 0.66, -0.32], rot: [0, Math.PI / 2, 0] },
+        // Cockpit, driver and the halo.
+        { geo: capsule(0.2, 0.35, 1, 0.3), color: 0x1a1512, pos: [0, 0.66, -0.05] },
+        { geo: new THREE.SphereGeometry(0.22, 18, 14), color: helmet, pos: [0, 0.82, -0.05] },      // helmet
+        { geo: box(0.07, 0.03, 0.46), color, pos: [0, 1.03, -0.05] },                            // helmet stripe
+        { geo: new THREE.SphereGeometry(0.226, 16, 10, -0.75, 1.5, 1.2, 0.55), color: 0x1d2228, pos: [0, 0.82, -0.05], rot: [0, Math.PI, 0] }, // visor
+        { geo: new THREE.TorusGeometry(0.3, 0.035, 6, 20, Math.PI), color: CARBON, pos: [0, 0.94, -0.02], rot: [-Math.PI / 2, 0, 0] },
+        { geo: box(0.05, 0.34, 0.05), color: CARBON, pos: [0, 0.78, -0.36], rot: [0.35, 0, 0] },
     ];
 }
 
@@ -95,8 +97,8 @@ function wheelGeometry(width, radius, stripe) {
     return mergeParts([
         { geo: tyre, color: TYRE, rot: [0, 0, Math.PI / 2] },
         { geo: shoulder, color: 0x222222, rot: [0, 0, Math.PI / 2] },
-        { geo: rim, color: 0x2a2c31, rot: [0, 0, Math.PI / 2] },
-        { geo: hub, color: 0xd0d4da, rot: [0, 0, Math.PI / 2] },
+        { geo: rim, color: 0x3a332e, rot: [0, 0, Math.PI / 2] },
+        { geo: hub, color: 0xd8c9a8, rot: [0, 0, Math.PI / 2] },
         { geo: ring, color: stripe, pos: [width / 2 + 0.022, 0, 0], rot: [0, Math.PI / 2, 0] },
         { geo: ring, color: stripe, pos: [-width / 2 - 0.022, 0, 0], rot: [0, Math.PI / 2, 0] },
         { geo: mark, color: 0x555555, pos: [0, radius * 0.82, 0] },
@@ -105,8 +107,8 @@ function wheelGeometry(width, radius, stripe) {
 
 // Big, chunky slicks: cartoon proportions, the rears fatter than the fronts.
 const FRONT_R = 0.33, REAR_R = 0.38;
-const frontWheel = () => wheelGeometry(0.34, FRONT_R, 0xffd23f);
-const rearWheel = () => wheelGeometry(0.46, REAR_R, 0xffd23f);
+const frontWheel = () => wheelGeometry(0.34, FRONT_R, 0xd8c9a8);
+const rearWheel = () => wheelGeometry(0.46, REAR_R, 0xd8c9a8);
 const WHEEL_SPOTS = [[-0.8, -1.1], [0.8, -1.1], [-0.8, 0.95], [0.8, 0.95]];
 
 /**
@@ -117,10 +119,10 @@ export function makeKart(scene, color, ghost, blobTexture) {
     const kart = new THREE.Group();
     const material = ghost
         ? new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false })
-        // Phong adds a shiny highlight; only a few thousand pixels use it, so it is cheap.
-        : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x555555 });
+        // A soft, satin finish: a gentle highlight, not a glossy toy look.
+        : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x262626 });
 
-    const body = new THREE.Mesh(mergeParts(bodyParts(color, ghost ? color : 0xf4f4f4, ghost ? color : 0xffd23f)), material);
+    const body = new THREE.Mesh(mergeParts(bodyParts(color, ghost ? color : 0xf1e4c8, ghost ? color : 0xf1e4c8)), material);
     body.castShadow = !ghost;
     kart.add(body);
 
