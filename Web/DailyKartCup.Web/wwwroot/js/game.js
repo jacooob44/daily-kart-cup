@@ -83,14 +83,13 @@ const wheelPos = { x: 0, z: 0 };
 // ---------- Effects ----------
 
 function updateEffects(out, c, dt) {
-    const speed = out[3], atLimit = out[5] === 1, lateral = out[19], runOff = out[20] === 1;
+    const speed = out[3], lateral = out[19], runOff = out[20] === 1;
     const racing = out[15] === 1;
 
-    const decel = (fx.lastSpeed - speed) / Math.max(dt, 1e-3);   // km/h lost per second
     fx.lastSpeed = speed;
-    const hardBrake = c.throttle < -0.5 && decel > 40 && speed > 30;
     const sliding = Math.abs(lateral) > 1.5 && speed > 20;
-    const skidding = racing && !runOff && (sliding || hardBrake || (atLimit && speed > 35));
+    // The car is planted: no smoke for braking or cornering at the limit, only for a real slide (after a wall hit).
+    const skidding = racing && !runOff && sliding;
 
     // Skid marks from both rear wheels.
     if (skidding) {
@@ -225,22 +224,36 @@ function updateHudText(frames, speedKmh, gapPb, gapRival) {
     }
 }
 
+// Two camera views, V switches. "Close" sits low and tight behind the car, so the car fills
+// the bottom of the screen and the road rushes underneath: most of the feeling of speed.
+// "Far" is the older, higher view that shows more of the road ahead.
+const VIEWS = {
+    close: { distance: 3.6, height: 1.75, lookAhead: 8, lookHeight: 0.55, follow: 12, grow: 0.3, posFollow: 30 },
+    far: { distance: 5.3, height: 2.0, lookAhead: 0, lookHeight: 1.0, follow: 7, grow: 0.9, posFollow: 14 },
+};
+let view = localStorage.getItem('dkc-view') === 'far' ? 'far' : 'close';
+function onViewKey(e) {
+    if (e.repeat || e.code !== 'KeyV') return;
+    view = view === 'close' ? 'far' : 'close';
+    localStorage.setItem('dkc-view', view);
+}
+
 function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
     // 0 standing still .. 1 at top speed.
     const pace = Math.max(0, speedKmh / Math.max(topKmh, 1));
-    // Low and close behind the kart: the road rushes past, which is most of the feeling of speed.
+    const v = VIEWS[view];
     // At speed the camera drops back a little, so you can still see the next corner coming.
-    const distance = 5.3 + pace * 0.9, height = 2.0 + pace * 0.25;
+    const distance = v.distance + pace * v.grow, height = v.height + pace * 0.15;
     if (snap) cam.yaw = yaw;
     // Exponential smoothing: feels the same at any frame rate.
     const delta = ((yaw - cam.yaw) % 360 + 540) % 360 - 180;
-    cam.yaw += delta * (1 - Math.exp(-7 * dt));
+    cam.yaw += delta * (1 - Math.exp(-v.follow * dt));
 
     const target = tmpTarget.set(x, 0, -z);
     const desired = tmpDesired.set(
         x - Math.sin(cam.yaw * DEG) * distance, height, -(z - Math.cos(cam.yaw * DEG) * distance));
     if (snap) cam.pos.copy(desired);
-    else cam.pos.lerp(desired, 1 - Math.exp(-14 * dt));
+    else cam.pos.lerp(desired, 1 - Math.exp(-v.posFollow * dt));
 
     if (impact > 3) cam.shake = Math.min(0.4, cam.shake + impact * 0.03);
     cam.shake *= Math.exp(-8 * dt);
@@ -251,7 +264,8 @@ function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
     cam.time = (cam.time || 0) + dt;
     const buzz = 0.012 * pace * pace;
     camera.position.y += Math.sin(cam.time * 61) * buzz + Math.sin(cam.time * 37) * buzz * 0.6;
-    camera.lookAt(target.x, 1.0, target.z);
+    // Look a little ahead of the car (along the camera's heading), not at the car itself.
+    camera.lookAt(target.x + Math.sin(cam.yaw * DEG) * v.lookAhead, v.lookHeight, target.z - Math.cos(cam.yaw * DEG) * v.lookAhead);
 
     // Widen the view a little with speed: things at the edges rush past faster.
     const fov = 62 + 10 * Math.min(1, pace) ** 2;
@@ -478,6 +492,7 @@ export async function start(dotnetRef, track) {
     setUpMinimap(points);
 
     startInput();
+    window.addEventListener("keydown", onViewKey);
     window.addEventListener('resize', onResize);
     onResize();
 
@@ -500,6 +515,7 @@ export async function start(dotnetRef, track) {
 export function stop() {
     cancelAnimationFrame(frameId);
     stopInput();
+    window.removeEventListener("keydown", onViewKey);
     window.removeEventListener('resize', onResize);
     renderer?.dispose();
 }
