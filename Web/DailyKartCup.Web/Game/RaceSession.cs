@@ -91,6 +91,21 @@ public sealed class RaceSession
     public GhostPlayback PersonalBestGhost { get; }
     public GhostPlayback FriendGhost { get; }
 
+    /// <summary>Bronze, silver and gold times for today, set by a robot driving the real physics.</summary>
+    public Medals Medals { get; }
+
+    /// <summary>Watches every corner: braking point, target speed, and how you did.</summary>
+    public CornerCoach Coach { get; }
+
+    /// <summary>The verdict for every corner of the lap being driven (or just finished).</summary>
+    public List<CornerResult> CornerResults { get; } = new();
+
+    /// <summary>Race frame when the latest corner verdict came in (to fade it out).</summary>
+    public int LastCornerFrame { get; private set; } = -1000;
+
+    /// <summary>True while the rival ghost is the gold robot (nobody to race yet).</summary>
+    public bool RivalIsGold { get; private set; }
+
     /// <summary>Pose before the latest step, so the picture can be smoothed between steps.</summary>
     public Vec2 PreviousPosition { get; private set; }
     public float PreviousYaw { get; private set; }
@@ -107,6 +122,9 @@ public sealed class RaceSession
         progress = new LapProgress(daily.Track);
         PersonalBestGhost = new GhostPlayback("Your best", daily.Track);
         FriendGhost = new GhostPlayback("Rival", daily.Track);
+        Medals = new Medals(daily.Track, daily.Kart);
+        Coach = new CornerCoach(daily.Track, daily.Kart);
+        UseGoldAsRival();
         SectorFrames = new int[CheckpointCount];
         SectorRatings = new SectorRating[CheckpointCount];
         ShowGhosts = store.ShowGhosts;
@@ -157,6 +175,19 @@ public sealed class RaceSession
         BeginCountdown(RestartCountdownSteps);
     }
 
+    /// <summary>Race the gold robot until a real player's ghost turns up.</summary>
+    public void UseGoldAsRival()
+    {
+        FriendGhost.SetLap(Medals.GoldLap, "Gold", Medals.GoldFrames);
+        RivalIsGold = true;
+    }
+
+    public void SetRival(List<GhostSample> lap, string name, int frames)
+    {
+        FriendGhost.SetLap(lap, name, frames);
+        RivalIsGold = false;
+    }
+
     public void ToggleGhosts()
     {
         ShowGhosts = !ShowGhosts;
@@ -180,6 +211,9 @@ public sealed class RaceSession
         LapInvalid = false;
         tracker = new LapTracker(Daily.Track);
         progress.Reset();
+        Coach.Reset();
+        CornerResults.Clear();
+        LastCornerFrame = -1000;
         Array.Clear(SectorFrames);
         Array.Clear(SectorRatings);
         LastSectorIndex = -1;
@@ -194,6 +228,14 @@ public sealed class RaceSession
         var sample = GhostCodec.Round(new GhostSample(Kart.Position.X, Kart.Position.Z, Kart.Motion.Yaw));
         recording.Add(sample);
         progress.Step(sample.Position);
+
+        int verdicts = Coach.ResultCount;
+        Coach.Step(progress.Metres, Kart.Motion.ForwardSpeed, Kart.BeyondTrackLimits);
+        if (Coach.ResultCount != verdicts && Coach.LastResult is { } result)
+        {
+            CornerResults.Add(result);
+            LastCornerFrame = tracker.Frame;
+        }
 
         if (!LapInvalid && Kart.BeyondTrackLimits)
         {

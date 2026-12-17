@@ -327,6 +327,7 @@ namespace DailyKartCup.Core
             TopEndAcceleration = 0.08f,
             BrakeDeceleration = 17f,
             TurnSpeed = 135f,
+            HighSpeedTurn = 1f,
             CornerGrip = 17f,
             FullSteerSpeed = 6f,
         };

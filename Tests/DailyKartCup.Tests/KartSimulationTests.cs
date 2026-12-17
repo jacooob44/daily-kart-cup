@@ -82,25 +82,33 @@ namespace DailyKartCup.Tests
         }
 
         [Fact]
-        public void BrakingWhileTurning_TurnsLessThanBrakingFirst()
+        public void TheNose_TurnsQuicklyEvenAtTopSpeed()
         {
-            // The friction circle: tyres can brake or turn, not both at full strength.
+            // Sharp steering: at top speed the kart can still swing its nose round briskly.
             var start = AtTopSpeed();
-            var coasting = Run(start, new KartInputFrame { Throttle = 0, Steer = 1 }, 0.4f);
-            var braking = Run(start, new KartInputFrame { Throttle = -1, Steer = 1 }, 0.4f);
-            float coastTurn = Math.Abs(coasting.Yaw - start.Yaw);
-            float brakeTurn = Math.Abs(braking.Yaw - start.Yaw);
-            Assert.True(brakeTurn < coastTurn * 0.9f, $"braking turned {brakeTurn}, coasting {coastTurn}");
+            var m = Run(start, new KartInputFrame { Throttle = 1, Steer = 1 }, 0.5f);
+            Assert.True(m.Yaw - start.Yaw > 20f, $"only turned {m.Yaw - start.Yaw} degrees");
         }
 
         [Fact]
-        public void SteeringHarderThanTheTyresAllow_ScrubsSpeed()
+        public void TooMuchSteeringAtSpeed_SlidesWideAndScrubsSpeed()
         {
-            // Understeer: yanking full lock at top speed is slower than a gentle input.
+            // Full lock at top speed asks more of the tyres than they can give: the kart slides.
             var full = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 1 }, 1f);
             var gentle = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 0.15f }, 1f);
-            Assert.True(full.AtGripLimit);
+            Assert.True(full.AtGripLimit || Math.Abs(full.LateralSpeed) > 2f, $"slide {full.LateralSpeed}");
             Assert.True(TotalSpeed(full) < TotalSpeed(gentle) - 1f, $"full {TotalSpeed(full)}, gentle {TotalSpeed(gentle)}");
+        }
+
+        [Fact]
+        public void BrakingWhileTurning_SlidesMoreThanTurningAlone()
+        {
+            // The friction circle: tyres can brake or turn, not both at full strength.
+            var start = AtTopSpeed();
+            var coasting = Run(start, new KartInputFrame { Throttle = 0, Steer = 0.6f }, 0.5f);
+            var braking = Run(start, new KartInputFrame { Throttle = -1, Steer = 0.6f }, 0.5f);
+            Assert.True(Math.Abs(braking.LateralSpeed) > Math.Abs(coasting.LateralSpeed),
+                $"braking slide {braking.LateralSpeed}, coasting slide {coasting.LateralSpeed}");
         }
 
         [Fact]

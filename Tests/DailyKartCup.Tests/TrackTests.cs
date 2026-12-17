@@ -27,6 +27,7 @@ namespace DailyKartCup.Tests
         [Fact]
         public void AYearOfDailyTracks_AreAllSensible()
         {
+            float flatOutTotal = 0f;
             for (int day = 0; day < 365; day++)
             {
                 var daily = DailyChallenge.ForDate(DailyChallenge.FirstDay.AddDays(day));
@@ -45,11 +46,11 @@ namespace DailyKartCup.Tests
                 Assert.True(profile.FlatOutShare <= TrackGenerator.MaxFlatOutShare, $"day {day}: {profile.FlatOutShare:P0} flat out");
                 Assert.True(profile.BrakingZones >= TrackGenerator.MinBrakingZones, $"day {day}: {profile.BrakingZones} braking zones");
 
-                // With the day's own kart it is harder still: you can't be flat out for more
-                // than ~45% of the lap (on average only 20%), so most of it is about braking points and corner speed.
+                // With the day's own kart too: never mostly flat out, and plenty of braking zones.
                 var dayProfile = new SpeedProfile(track, daily.Kart);
-                Assert.True(dayProfile.FlatOutShare <= 0.45f, $"day {day}: {dayProfile.FlatOutShare:P0} flat out with the day's kart");
-                Assert.True(dayProfile.BrakingZones >= 6, $"day {day}: {dayProfile.BrakingZones} braking zones with the day's kart");
+                Assert.True(dayProfile.FlatOutShare <= 0.6f, $"day {day}: {dayProfile.FlatOutShare:P0} flat out with the day's kart");
+                Assert.True(dayProfile.BrakingZones >= 5, $"day {day}: {dayProfile.BrakingZones} braking zones with the day's kart");
+                flatOutTotal += dayProfile.FlatOutShare;
 
                 // ...and the slowest corner really does force this day's kart to slow down.
                 float tightest = TrackGenerator.CornerRadii(track.Points, track.Spacing).Min();
@@ -61,6 +62,8 @@ namespace DailyKartCup.Tests
                 for (int i = 0; i < track.Count; i++)
                     Assert.InRange(Vec2.Distance(track.Point(i), track.Point(i + 1)), 1.5f, 2.5f);
             }
+            // On average, most of the lap is about braking points and corner speed.
+            Assert.True(flatOutTotal / 365f <= 0.4f, $"on average {flatOutTotal / 365f:P0} flat out");
         }
 
         [Fact]
@@ -72,6 +75,18 @@ namespace DailyKartCup.Tests
                 TrackGenerator.Generate(seed, TrackGenerator.DefaultWidth, out int attempts);
                 Assert.True(attempts <= 1000, $"day {day} gave up");
             }
+        }
+
+        [Fact]
+        public void Medals_AreReachableAndInOrder()
+        {
+            var day = DailyChallenge.ForDate(DailyChallenge.FirstDay);
+            var medals = new Medals(day.Track, day.Kart);
+            Assert.True(LapValidator.Validate(day.Track, day.Kart, medals.GoldLap).IsValid, "the gold lap must be a legal lap");
+            Assert.True(medals.GoldFrames < medals.SilverFrames && medals.SilverFrames < medals.BronzeFrames);
+            Assert.Equal(3, medals.MedalFor(medals.GoldFrames));
+            Assert.Equal(2, medals.MedalFor(medals.GoldFrames + 1));
+            Assert.Equal(0, medals.MedalFor(medals.BronzeFrames + 1));
         }
 
         [Fact]

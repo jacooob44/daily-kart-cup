@@ -114,7 +114,7 @@ On phones and tablets the browser game shows touch buttons.
 dotnet test
 ```
 
-77 tests: kart physics, track generator (a whole year of tracks: at most half of each lap
+82 tests: kart physics, track generator (a whole year of tracks: at most half of each lap
 flat out, at least 5 braking zones, no endless straights), a robot driver showing a clean
 lap beats a sloppy one and never braking ends off the track, lap checking and anti-cheat,
 live gaps to ghosts, ghost format, and the API end to end (sign-up, laps, leaderboards,
@@ -160,16 +160,15 @@ random number generator because `System.Random` differs between .NET and Unity.
 throttle and brake change forward speed, steering turns the kart, and grip turns sideways
 slide back into forward speed. What makes it a driving game rather than "hold W":
 
-- **Grip limit.** Going round a corner of radius r at speed v needs v²/r of sideways grip,
-  and the tyres have at most `CornerGrip`. So the fastest you can take a corner is
-  √(grip × radius): hairpins need hard braking, medium corners a lift, sweepers are flat out.
+- **Sharp steering, limited grip.** The nose turns quickly at any speed, but the tyres can
+  only pull the kart round at √(grip × radius). Arrive faster and the kart still points
+  into the corner, but slides wide and scrubs speed. Hairpins need hard braking, medium
+  corners a lift, sweepers are flat out.
 - **Acceleration fades near top speed**, like a real engine. A slow corner exit costs you
   all the way down the next straight, so the braking point and exit speed matter.
 - **No drifting, no boosts: grip racing like F1.** Tyres can brake or turn, not both at
   full strength (the "friction circle"), so braking hard while turning costs grip. Brake
   in a straight line, turn in, then get back on the throttle.
-- **Understeer.** Steer harder than the tyres allow and the kart just washes wide and
-  scrubs speed. Smooth inputs are faster.
 - **Smooth keyboard steering.** A key is on or off, so the steering wheel follows it over
   a fraction of a second instead of snapping to full lock.
 - **Walls hurt.** A crash costs speed in proportion to how hard you hit.
@@ -180,6 +179,10 @@ slide back into forward speed. What makes it a driving game rather than "hold W"
 All the numbers are in `KartTuning` and can be tweaked live in the Inspector.
 
 ### A real time trial
+
+- **Medals.** A robot drives the real physics near the limit to set today's gold time
+  (`RobotDriver`, `Medals`); silver is 6% slower, bronze 14%. Its lap is the yellow "Gold"
+  ghost you race until a real rival's ghost is available.
 
 - Four sectors with F1 colours: purple = your best ever sector today, green = faster than
   in your best lap, yellow = slower. The results show your *ideal lap* (best sectors added up).
