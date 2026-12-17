@@ -41,14 +41,14 @@ namespace DailyKartCup.Tests
 
                 // "Just hold W" must not work: with a standard kart, at most half the lap is
                 // flat out and you have to brake hard at least 5 times.
-                var profile = new SpeedProfile(track, new KartTuning());
+                var profile = new SpeedProfile(track, TrackGenerator.ReferenceKart);
                 Assert.True(profile.FlatOutShare <= TrackGenerator.MaxFlatOutShare, $"day {day}: {profile.FlatOutShare:P0} flat out");
                 Assert.True(profile.BrakingZones >= TrackGenerator.MinBrakingZones, $"day {day}: {profile.BrakingZones} braking zones");
 
                 // ...and the slowest corner really does force this day's kart to slow down.
                 float tightest = TrackGenerator.CornerRadii(track.Points, track.Spacing).Min();
                 Assert.True(tightest >= TrackGenerator.MinCornerRadius - 0.01f);
-                Assert.True(KartSimulation.MaxCornerSpeed(tightest, daily.Kart) < daily.Kart.MaxSpeed * 0.7f, $"day {day}: no hairpin");
+                Assert.True(KartSimulation.MaxCornerSpeed(tightest, daily.Kart) < daily.Kart.MaxSpeed * 0.8f, $"day {day}: no hairpin");
                 Assert.Equal(TrackGenerator.CheckpointCount + 1, track.Gates.Length);
 
                 // Points should be evenly spaced, and the loop must close.
@@ -79,7 +79,7 @@ namespace DailyKartCup.Tests
                 points[i] = new Vec2((float)Math.Cos(a) * 160f, (float)Math.Sin(a) * 18f);
             }
             var oval = new Track(0, points, 10f, 2f, 3);
-            var profile = new SpeedProfile(oval, new KartTuning());
+            var profile = new SpeedProfile(oval, TrackGenerator.ReferenceKart);
             Assert.Equal(2, profile.BrakingZones);
             Assert.True(profile.FlatOutShare > 0.3f);
         }

@@ -2,8 +2,8 @@ using DailyKartCup.Api.Services;
 
 namespace DailyKartCup.Api.Endpoints;
 
-public record KartDto(string Name, int SpeedStars, int AccelerationStars, int GripStars, int DriftStars,
-    float MaxSpeed, float Acceleration, float Grip, float TurnSpeed, float DriftGrip, float DriftBoostSpeed);
+public record KartDto(string Name, int SpeedStars, int AccelerationStars, int GripStars, int BrakingStars,
+    float MaxSpeed, float Acceleration, float Grip, float TurnSpeed, float CornerGrip, float BrakeDeceleration);
 
 public record TrackDto(string Name, float Width, float Length, float[][] Points, int[] GateIndices);
 
@@ -32,8 +32,8 @@ public static class DailyEndpoints
         var k = d.Kart;
         return Results.Ok(new DailyDto(
             d.DateKey, d.DayNumber, d.Seed,
-            new KartDto(d.KartName, d.Ratings.Speed, d.Ratings.Acceleration, d.Ratings.Grip, d.Ratings.Drift,
-                k.MaxSpeed, k.Acceleration, k.Grip, k.TurnSpeed, k.DriftGrip, k.DriftBoostSpeed),
+            new KartDto(d.KartName, d.Ratings.Speed, d.Ratings.Acceleration, d.Ratings.Grip, d.Ratings.Braking,
+                k.MaxSpeed, k.Acceleration, k.Grip, k.TurnSpeed, k.CornerGrip, k.BrakeDeceleration),
             new TrackDto(d.TrackName, d.Track.Width, d.Track.Length,
                 d.Track.Points.Select(p => new[] { p.X, p.Z }).ToArray(),
                 d.Track.Gates.Select(g => g.PointIndex).ToArray())));

@@ -315,8 +315,21 @@ namespace DailyKartCup.Core
             return profile.FlatOutShare <= MaxFlatOutShare && profile.BrakingZones >= MinBrakingZones;
         }
 
-        /// <summary>The standard kart used to judge tracks (each day's kart differs a little).</summary>
-        static readonly KartTuning ReferenceKart = new KartTuning();
+        /// <summary>
+        /// The standard kart used to judge tracks. Its numbers are fixed here on purpose:
+        /// retuning how the karts drive must not change which tracks get made, or today's
+        /// track (and its leaderboard) would change in the middle of the day.
+        /// </summary>
+        public static readonly KartTuning ReferenceKart = new KartTuning
+        {
+            MaxSpeed = 27f,
+            Acceleration = 16f,
+            TopEndAcceleration = 0.08f,
+            BrakeDeceleration = 17f,
+            TurnSpeed = 135f,
+            CornerGrip = 17f,
+            FullSteerSpeed = 6f,
+        };
 
         public static void Describe(Vec2[] pts, float spacing, out int slowCorners, out float longestStraight)
         {

@@ -27,7 +27,7 @@ namespace DailyKartCup.Tests
         [Fact]
         public void Validator_AcceptsALegalLap()
         {
-            var samples = TestLaps.DriveCenterline(daily.Track, daily.Kart.MaxSpeed * 0.9f, sideOffset: 2f);
+            var samples = TestLaps.DriveCenterline(daily.Track, daily.Kart.MaxSpeed * 0.8f, sideOffset: 2f);
             var result = LapValidator.Validate(daily.Track, daily.Kart, samples);
             Assert.True(result.IsValid, result.Reason);
             Assert.Equal(samples.Count - 1, result.Frames);

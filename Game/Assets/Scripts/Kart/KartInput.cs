@@ -12,7 +12,6 @@ namespace DailyKartCup.Kart
     ///   W / Up arrow / right trigger   throttle
     ///   S / Down arrow / left trigger  brake / reverse
     ///   A D / arrows / left stick      steer
-    ///   Space / Shift / A button        drift (hold while steering, release for a boost)
     ///   R / Select (View) button        restart
     ///   G                               show / hide ghosts
     ///   F1                              debug overlay
@@ -35,7 +34,7 @@ namespace DailyKartCup.Kart
         void Update()
         {
             float throttle = 0f, steer = 0f;
-            bool drift = false, restart = false, ghosts = false, debug = false;
+            bool restart = false, ghosts = false, debug = false;
 
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;
@@ -45,7 +44,6 @@ namespace DailyKartCup.Kart
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) throttle -= 1f;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) steer += 1f;
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) steer -= 1f;
-                drift |= kb.spaceKey.isPressed || kb.leftShiftKey.isPressed;
                 restart |= kb.rKey.wasPressedThisFrame;
                 ghosts |= kb.gKey.wasPressedThisFrame;
                 debug |= kb.f1Key.wasPressedThisFrame;
@@ -56,13 +54,11 @@ namespace DailyKartCup.Kart
             {
                 throttle += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
                 steer += pad.leftStick.x.ReadValue();
-                drift |= pad.buttonSouth.isPressed || pad.rightShoulder.isPressed;
                 restart |= pad.selectButton.wasPressedThisFrame;
             }
 #else
             throttle = Input.GetAxisRaw("Vertical");
             steer = Input.GetAxisRaw("Horizontal");
-            drift = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.LeftShift);
             restart = Input.GetKeyDown(KeyCode.R);
             ghosts = Input.GetKeyDown(KeyCode.G);
             debug = Input.GetKeyDown(KeyCode.F1);
@@ -71,14 +67,13 @@ namespace DailyKartCup.Kart
             if (TypingInUi)
             {
                 throttle = steer = 0f;
-                drift = restart = ghosts = debug = false;
+                restart = ghosts = debug = false;
             }
 
             Current = new KartInputFrame
             {
                 Throttle = Mathf.Clamp(throttle, -1f, 1f),
                 Steer = Mathf.Clamp(steer, -1f, 1f),
-                Drift = drift,
             };
             RestartPressed = restart;
             ToggleGhostsPressed = ghosts;

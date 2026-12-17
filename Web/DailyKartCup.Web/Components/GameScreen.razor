@@ -12,7 +12,7 @@
             <span title="Top speed">SPD @Stars(daily.Ratings.Speed)</span>
             <span title="Acceleration">ACC @Stars(daily.Ratings.Acceleration)</span>
             <span title="Grip">GRP @Stars(daily.Ratings.Grip)</span>
-            <span title="Drift">DRF @Stars(daily.Ratings.Drift)</span>
+            <span title="Brakes">BRK @Stars(daily.Ratings.Braking)</span>
         </div>
     </section>
 
@@ -79,8 +79,8 @@
     <div class="speed"><span id="speed">0</span> <small>km/h</small></div>
 
     <div class="hints">
-        W/S or arrows: drive and brake · A/D: steer · Space: drift · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
-        Brake before the corner, not in it. Drift through it and let go when the sparks turn orange (or purple) for a boost. Hitting a wall loses it.<br />
+        W/S or arrows: throttle and brake · A/D: steer · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
+        Brake in a straight line before the corner, turn in, then back on the throttle. Braking while turning hard costs grip, and steering harder than the tyres allow just scrubs speed.<br />
         Track limits: go fully past the white line and the lap is deleted.
     </div>
 
@@ -171,6 +171,6 @@
     <div id="touch" class="touch">
         <button data-key="left">◀</button><button data-key="right">▶</button>
         <span class="spacer"></span>
-        <button data-key="drift">Drift</button><button data-key="brake">Brake</button><button data-key="gas">Gas</button>
+        <button data-key="brake">Brake</button><button data-key="gas">Gas</button>
     </div>
 </div>

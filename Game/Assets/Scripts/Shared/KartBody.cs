@@ -17,14 +17,14 @@ namespace DailyKartCup.Kart
         public const float Radius = 0.8f;
 
         /// <summary>Share of speed lost per second while scraping along a barrier.</summary>
-        public const float WallFriction = 2.5f;
+        public const float WallFriction = 2f;
 
         /// <summary>
         /// Extra share of speed lost per m/s of impact when hitting a barrier. A glancing touch
-        /// costs a little, a head-on crash at 10 m/s costs 40% of your speed.
+        /// costs a little, a head-on crash at 10 m/s costs 25% of your speed.
         /// </summary>
-        public const float WallImpactLoss = 0.04f;
-        public const float MaxWallImpactLoss = 0.6f;
+        public const float WallImpactLoss = 0.025f;
+        public const float MaxWallImpactLoss = 0.4f;
 
         /// <summary>Share of speed lost per second on the grass or gravel beyond the kerbs.</summary>
         public const float RunOffDrag = 2f;
@@ -99,7 +99,6 @@ namespace DailyKartCup.Kart
                 Motion.ForwardSpeed *= drag;
                 Motion.LateralSpeed *= drag;
                 velocity *= drag;
-                LoseDrift(); // no grip to hold a drift on the grass
             }
 
             if (distance <= Limit || distance < 1e-5f) return;
@@ -118,17 +117,10 @@ namespace DailyKartCup.Kart
                 LastImpactSpeed = intoWall;
             }
             velocity *= (float)Math.Exp(-WallFriction * dt);
-            LoseDrift(); // a drift that hits the wall is lost, and so is its boost
 
             Motion.ForwardSpeed = Vec2.Dot(velocity, forward);
             Motion.LateralSpeed = Vec2.Dot(velocity, right);
             HitWall = true;
-        }
-
-        void LoseDrift()
-        {
-            Motion.IsDrifting = false;
-            Motion.DriftTime = 0f;
         }
 
         /// <summary>Index of the centre-line point nearest the kart (from the last step).</summary>

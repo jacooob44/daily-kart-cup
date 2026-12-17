@@ -10,7 +10,7 @@ let ghostsEdge = false;
 let padRestartWasDown = false;
 
 // One object reused every frame instead of a new one: less garbage for the browser to clean up.
-const controls = { throttle: 0, steer: 0, drift: false, restart: false, toggleGhosts: false };
+const controls = { throttle: 0, steer: 0, restart: false, toggleGhosts: false };
 
 function typingInForm(e) {
     const t = e.target;
@@ -40,15 +40,14 @@ const held = (a, b) => keys.has(a) || keys.has(b);
 
 /** What the player is pressing right now. `robot` (tests) overrides the controls. */
 export function readControls(robot) {
-    let throttle, steer, drift;
+    let throttle, steer;
     if (robot) {
-        ({ throttle, steer, drift } = robot);
+        ({ throttle, steer } = robot);
     } else {
         throttle = (held('KeyW', 'ArrowUp') || touch.has('gas') ? 1 : 0) - (held('KeyS', 'ArrowDown') || touch.has('brake') ? 1 : 0);
         steer = (held('KeyD', 'ArrowRight') || touch.has('right') ? 1 : 0) - (held('KeyA', 'ArrowLeft') || touch.has('left') ? 1 : 0);
-        drift = held('Space', 'ShiftLeft') || keys.has('ShiftRight') || touch.has('drift');
 
-        // First connected gamepad: triggers for throttle/brake, left stick to steer, A or RB to drift.
+        // First connected gamepad: triggers for throttle/brake, left stick to steer.
         const pads = navigator.getGamepads ? navigator.getGamepads() : null;
         let pad = null;
         if (pads) for (let i = 0; i < pads.length && !pad; i++) pad = pads[i];
@@ -57,7 +56,6 @@ export function readControls(robot) {
             throttle += button(7) - button(6);
             const x = pad.axes[0] || 0;
             if (Math.abs(x) > 0.15) steer += x;
-            drift = drift || button(0) > 0.5 || button(5) > 0.5;
             const restartDown = button(8) > 0.5;
             if (restartDown && !padRestartWasDown) restartEdge = true;
             padRestartWasDown = restartDown;
@@ -66,7 +64,6 @@ export function readControls(robot) {
 
     controls.throttle = Math.max(-1, Math.min(1, throttle));
     controls.steer = Math.max(-1, Math.min(1, steer));
-    controls.drift = !!drift;
     controls.restart = restartEdge;
     controls.toggleGhosts = ghostsEdge;
     restartEdge = ghostsEdge = false;

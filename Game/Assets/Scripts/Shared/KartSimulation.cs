@@ -12,9 +12,6 @@ namespace DailyKartCup.Kart
 
         /// <summary>-1 = full left, 1 = full right.</summary>
         public float Steer;
-
-        /// <summary>True while the drift button is held.</summary>
-        public bool Drift;
     }
 
     /// <summary>
@@ -35,19 +32,20 @@ namespace DailyKartCup.Kart
         /// <summary>Current turning speed, in degrees per second.</summary>
         public float YawRate;
 
-        public bool IsDrifting;
+        /// <summary>
+        /// Where the steering wheel actually is, -1..1. A keyboard key is either on or off,
+        /// so the wheel follows it over a fraction of a second instead of snapping to full lock.
+        /// </summary>
+        public float Steer;
 
-        /// <summary>-1 = drifting left, 1 = drifting right.</summary>
-        public int DriftDirection;
-
-        /// <summary>How long the current drift has been held, in seconds.</summary>
-        public float DriftTime;
+        /// <summary>True while the player asks for more turn than the tyres can give (they scrub).</summary>
+        public bool AtGripLimit;
     }
 
     /// <summary>
     /// Every number that decides how the kart feels. Public fields so Unity
     /// shows them in the Inspector and you can tune them while the game runs.
-    /// Later, each "kart of the day" will simply be a different KartTuning.
+    /// Each "kart of the day" is simply a different KartTuning.
     /// </summary>
     [Serializable]
     public sealed class KartTuning
@@ -56,42 +54,40 @@ namespace DailyKartCup.Kart
         public float MaxSpeed = 27f;          // m/s (about 97 km/h)
         public float MaxReverseSpeed = 6f;    // m/s
         public float Acceleration = 16f;      // m/s gained per second from a standstill...
-        public float TopEndAcceleration = 0.08f; // ...fading to this share of it near top speed
-        public float BrakeDeceleration = 17f; // m/s lost per second when braking
-        public float CoastDeceleration = 5f;  // m/s lost per second with no throttle
+        public float TopEndAcceleration = 0.25f; // ...fading to this share of it near top speed
+        public float BrakeDeceleration = 26f; // m/s lost per second when braking in a straight line
+        public float CoastDeceleration = 5f;  // m/s lost per second with no throttle (engine braking)
 
         // Steering
         public float TurnSpeed = 135f;        // degrees per second at full lock, at low speed
-        public float CornerGrip = 17f;        // most sideways acceleration (m/s²) the tyres can take: this decides how fast a corner can be taken
-        public float DriftCornerGrip = 21f;   // same, while drifting: a drift lets you carry more speed through a corner...
-        public float DriftDrag = 2.2f;        // ...but scrubs this much speed per second (m/s²)
+        public float CornerGrip = 21f;        // most sideways acceleration (m/s²) the tyres can take: this decides how fast a corner can be taken
         public float FullSteerSpeed = 6f;     // below this speed, steering is reduced
         public float SteerResponse = 900f;    // how fast turning ramps up/down (deg/s per s)
+        public float SteerRate = 6f;          // how fast the wheel turns towards the key (full lock in 1/6 s)
+        public float SteerReturnRate = 9f;    // how fast it centres again when you let go
 
-        // Grip: how strongly sideways sliding is turned back into forward speed (per second).
-        public float Grip = 40f;
-        public float DriftGrip = 4.5f;
-        public float CornerSpeedKeep = 0.5f;  // share of speed kept per second when fully sideways (1 = no loss)
-
-        // Drifting
-        public float MinDriftSpeed = 10f;     // m/s needed to start or keep a drift
-        public float DriftMinTurn = 0.5f;     // turn amount when steering "out" of the drift
-        public float DriftMaxTurn = 1.1f;     // turn amount when steering "into" the drift
-        public float DriftBoostTime = 0.7f;   // seconds of drifting for a small boost (blue sparks turn orange)
-        public float DriftBoostSpeed = 3f;    // m/s added when the small boost is released
-        public float DriftSuperBoostTime = 1.6f; // seconds of drifting for the big boost (sparks turn purple)
-        public float DriftSuperBoostSpeed = 5.5f; // m/s added when the big boost is released
-
-        /// <summary>The fastest the kart can ever go: top speed plus the biggest boost.</summary>
-        public float AbsoluteMaxSpeed => MaxSpeed + Math.Max(DriftBoostSpeed, DriftSuperBoostSpeed);
+        // Tyres
+        public float Grip = 40f;              // how quickly a sideways slide is caught (per second)
+        public float CornerSpeedKeep = 0.6f;  // share of speed kept per second when fully sideways (1 = no loss)
+        /// <summary>
+        /// Share of cornering grip left while braking hard. Tyres can either brake or turn,
+        /// not both at full strength (the "friction circle"). So brake in a straight line,
+        /// then turn in, like in F1.
+        /// </summary>
+        public float BrakingCornerGrip = 0.55f;
+        /// <summary>m/s² of speed scrubbed off when you steer harder than the tyres allow (understeer).</summary>
+        public float UndersteerScrub = 10f;
     }
 
     /// <summary>
     /// The kart's driving rules as pure math. No Unity code in here on purpose:
     ///  - it is easy to read and unit test on its own,
-    ///  - the same file can later be shared with the ASP.NET Core server so it
-    ///    can re-run a lap from recorded inputs and check the time is real.
+    ///  - the same file is shared with the ASP.NET Core server.
     /// Given the same inputs and the same dt, Step always returns the same result.
+    ///
+    /// The model is grip racing, F1 style: no drifting, no boosts. Lap time comes from
+    /// braking at the right point, turning in at the right speed and getting on the
+    /// throttle early on the way out.
     /// </summary>
     public static class KartSimulation
     {
@@ -100,28 +96,27 @@ namespace DailyKartCup.Kart
             float throttle = Clamp(input.Throttle, -1f, 1f);
             float steer = Clamp(input.Steer, -1f, 1f);
 
-            m = UpdateSpeed(m, throttle, t, dt);
-            m = UpdateDrift(m, input.Drift, steer, t, dt);
-            m = UpdateSteering(m, steer, t, dt);
+            bool braking = (throttle < -0.01f && m.ForwardSpeed > 0.1f) ||
+                           (throttle > 0.01f && m.ForwardSpeed < -0.1f);
+
+            m = UpdateSpeed(m, throttle, braking, t, dt);
+            m = UpdateWheel(m, steer, t, dt);
+            m = UpdateSteering(m, braking ? Math.Abs(throttle) : 0f, t, dt);
             m = ApplyGrip(m, t, dt);
             return m;
         }
 
-        static KartMotion UpdateSpeed(KartMotion m, float throttle, KartTuning t, float dt)
+        static KartMotion UpdateSpeed(KartMotion m, float throttle, bool braking, KartTuning t, float dt)
         {
             // Where does the player want the speed to go?
             float target = throttle >= 0f ? throttle * t.MaxSpeed : throttle * t.MaxReverseSpeed;
 
-            // Total speed, including any sideways slide. Using this (not just forward
-            // speed) stops drifting from pushing you past top speed.
+            // Total speed, including any sideways slide, so sliding can't push you past top speed.
             float totalSpeed = (float)Math.Sqrt(m.ForwardSpeed * m.ForwardSpeed + m.LateralSpeed * m.LateralSpeed);
-
-            bool braking = (throttle < -0.01f && m.ForwardSpeed > 0.1f) ||
-                           (throttle > 0.01f && m.ForwardSpeed < -0.1f);
 
             if (braking)
             {
-                m.ForwardSpeed = MoveTowards(m.ForwardSpeed, target, t.BrakeDeceleration * dt);
+                m.ForwardSpeed = MoveTowards(m.ForwardSpeed, target, t.BrakeDeceleration * Math.Abs(throttle) * dt);
             }
             else if (throttle > 0.01f && totalSpeed < target)
             {
@@ -137,7 +132,7 @@ namespace DailyKartCup.Kart
             }
             else if (totalSpeed > target)
             {
-                // No throttle, or going faster than allowed (e.g. after a drift boost): slow down.
+                // No throttle, or going faster than allowed: slow down.
                 m.ForwardSpeed = MoveTowards(m.ForwardSpeed, Math.Max(target, 0f), t.CoastDeceleration * dt);
             }
             return m;
@@ -150,76 +145,35 @@ namespace DailyKartCup.Kart
             return t.Acceleration * Math.Max(t.TopEndAcceleration, 1f - ratio * ratio);
         }
 
-        /// <summary>0 = no boost yet, 1 = small boost ready (orange sparks), 2 = big boost ready (purple).</summary>
-        public static int BoostLevel(KartMotion m, KartTuning t)
+        /// <summary>The steering wheel follows the key smoothly; a gamepad stick is followed just as fast.</summary>
+        static KartMotion UpdateWheel(KartMotion m, float steer, KartTuning t, float dt)
         {
-            if (!m.IsDrifting) return 0;
-            if (m.DriftTime >= t.DriftSuperBoostTime) return 2;
-            return m.DriftTime >= t.DriftBoostTime ? 1 : 0;
-        }
-
-        static KartMotion UpdateDrift(KartMotion m, bool driftHeld, float steer, KartTuning t, float dt)
-        {
-            if (!m.IsDrifting)
-            {
-                bool canStart = driftHeld && Math.Abs(steer) > 0.1f && m.ForwardSpeed >= t.MinDriftSpeed;
-                if (canStart)
-                {
-                    m.IsDrifting = true;
-                    m.DriftDirection = steer > 0f ? 1 : -1;
-                    m.DriftTime = 0f;
-                }
-                return m;
-            }
-
-            m.DriftTime += dt;
-
-            // The price of a drift: the tyres scrub off speed the whole time you slide.
-            if (m.ForwardSpeed > 0f) m.ForwardSpeed = Math.Max(0f, m.ForwardSpeed - t.DriftDrag * dt);
-
-            bool shouldEnd = !driftHeld || m.ForwardSpeed < t.MinDriftSpeed;
-            if (shouldEnd)
-            {
-                // The reward: let go after a long enough drift for a boost. Too short and you
-                // paid the scrub for nothing. Hold on to the end for the big one.
-                int level = driftHeld ? 0 : BoostLevel(m, t);
-                if (level > 0)
-                {
-                    float boost = level == 2 ? t.DriftSuperBoostSpeed : t.DriftBoostSpeed;
-                    // Never past top speed + one boost (counting any sideways slide too),
-                    // so boosts can't be stacked forever.
-                    float cap = (float)Math.Sqrt(Math.Max(0f, t.AbsoluteMaxSpeed * t.AbsoluteMaxSpeed - m.LateralSpeed * m.LateralSpeed));
-                    m.ForwardSpeed = Math.Min(m.ForwardSpeed + boost, cap);
-                }
-
-                m.IsDrifting = false;
-                m.DriftTime = 0f;
-            }
+            bool centring = Math.Abs(steer) < Math.Abs(m.Steer) || steer * m.Steer < 0f;
+            float rate = centring ? t.SteerReturnRate : t.SteerRate;
+            m.Steer = MoveTowards(m.Steer, steer, rate * dt);
             return m;
         }
 
-        static KartMotion UpdateSteering(KartMotion m, float steer, KartTuning t, float dt)
+        static KartMotion UpdateSteering(KartMotion m, float brake, KartTuning t, float dt)
         {
-            float turnAmount;
-            if (m.IsDrifting)
-            {
-                // While drifting you always turn in the drift direction.
-                // Steering into the drift tightens it, steering out of it widens it.
-                float intoDrift = steer * m.DriftDirection;          // -1..1
-                float blend = (intoDrift + 1f) * 0.5f;               // 0..1
-                turnAmount = m.DriftDirection * Lerp(t.DriftMinTurn, t.DriftMaxTurn, blend);
-            }
-            else
-            {
-                turnAmount = steer;
-            }
+            float speed = Math.Abs(m.ForwardSpeed);
 
-            float speedFactor = TurnFactor(Math.Abs(m.ForwardSpeed), m.IsDrifting, t);
+            // What the player asks for, and what the tyres can give.
+            float lowSpeed = Clamp(speed / t.FullSteerSpeed, 0f, 1f);
+            float asked = m.Steer * t.TurnSpeed * lowSpeed;
+            float grip = t.CornerGrip * Lerp(1f, t.BrakingCornerGrip, brake);
+            float limit = TurnFactor(speed, grip, t) * t.TurnSpeed;
+            float allowed = Clamp(asked, -limit, limit);
+
+            // Asking for more than the tyres can give: the front washes wide and scrubs speed.
+            float excess = Math.Abs(asked) > 1e-3f ? 1f - Math.Abs(allowed) / Math.Abs(asked) : 0f;
+            m.AtGripLimit = excess > 0.15f && speed > t.FullSteerSpeed;
+            if (m.AtGripLimit && m.ForwardSpeed > 0f)
+                m.ForwardSpeed = Math.Max(0f, m.ForwardSpeed - t.UndersteerScrub * excess * dt);
+
             // When reversing, steering flips, just like a real car.
             float direction = m.ForwardSpeed >= 0f ? 1f : -1f;
-
-            float targetYawRate = turnAmount * t.TurnSpeed * speedFactor * direction;
-            m.YawRate = MoveTowards(m.YawRate, targetYawRate, t.SteerResponse * dt);
+            m.YawRate = MoveTowards(m.YawRate, allowed * direction, t.SteerResponse * dt);
 
             float deltaYaw = m.YawRate * dt;
             m.Yaw = (m.Yaw + deltaYaw) % 360f;
@@ -244,13 +198,13 @@ namespace DailyKartCup.Kart
         ///    needs a sideways acceleration of v²/r (= v × turn rate). The tyres can give at
         ///    most CornerGrip, so the fastest you can turn is CornerGrip / v.
         /// Double the speed and you can only turn half as sharply. So a hairpin needs hard
-        /// braking, a medium corner a lift, and a sweeper is flat out. Drifting raises the
-        /// limit (DriftCornerGrip), at the cost of DriftDrag.
+        /// braking, a medium corner a lift, and a sweeper is flat out.
         /// </summary>
-        public static float TurnFactor(float speed, bool drifting, KartTuning t)
+        public static float TurnFactor(float speed, KartTuning t) => TurnFactor(speed, t.CornerGrip, t);
+
+        static float TurnFactor(float speed, float grip, KartTuning t)
         {
             float lowSpeed = Clamp(speed / t.FullSteerSpeed, 0f, 1f);
-            float grip = drifting ? t.DriftCornerGrip : t.CornerGrip;
             float maxTurnRate = t.TurnSpeed * (float)Math.PI / 180f;    // rad/s
             float gripTurnRate = grip / Math.Max(speed, 0.1f);           // rad/s
             return lowSpeed * Math.Min(1f, gripTurnRate / maxTurnRate);
@@ -258,7 +212,7 @@ namespace DailyKartCup.Kart
 
         /// <summary>
         /// Roughly the fastest speed (m/s) at which this kart can follow a corner of the
-        /// given radius without drifting. Used to check tracks have fast and slow parts.
+        /// given radius. Used to check tracks have fast and slow parts.
         /// </summary>
         public static float MaxCornerSpeed(float radius, KartTuning t)
         {
@@ -267,7 +221,7 @@ namespace DailyKartCup.Kart
             for (int i = 0; i < 30; i++)
             {
                 float v = (lo + hi) * 0.5f;
-                float turnRate = t.TurnSpeed * TurnFactor(v, false, t) * (float)Math.PI / 180f;
+                float turnRate = t.TurnSpeed * TurnFactor(v, t) * (float)Math.PI / 180f;
                 if (turnRate > 1e-4f && v / turnRate <= radius) lo = v;
                 else hi = v;
             }
@@ -279,14 +233,11 @@ namespace DailyKartCup.Kart
             float speedBefore = (float)Math.Sqrt(m.ForwardSpeed * m.ForwardSpeed + m.LateralSpeed * m.LateralSpeed);
 
             // Each second, grip removes a share of the slide (exponential decay).
-            // High grip = the kart goes where it points. Low grip = it slides.
-            // The balance between turn speed and grip decides the drift angle.
-            float grip = m.IsDrifting ? t.DriftGrip : t.Grip;
-            m.LateralSpeed *= (float)Math.Exp(-grip * dt);
+            m.LateralSpeed *= (float)Math.Exp(-t.Grip * dt);
 
-            // Arcade trick: grip *redirects* the slide towards the nose instead of
-            // just deleting it, so corners and drifts don't kill your speed.
-            // CornerSpeedKeep < 1 still costs a little speed, more the more sideways you are.
+            // Grip *redirects* the slide towards the nose instead of just deleting it, so
+            // corners don't kill your speed. CornerSpeedKeep < 1 still costs a little,
+            // more the more sideways you are.
             float slideShare = speedBefore > 0.01f ? Math.Abs(m.LateralSpeed) / speedBefore : 0f;
             float lateralSq = m.LateralSpeed * m.LateralSpeed;
             float keptSpeed = speedBefore * (1f - (1f - t.CornerSpeedKeep) * slideShare * dt);
