@@ -40,6 +40,31 @@ let debug = null;
 
 const tmpTarget = new THREE.Vector3(), tmpDesired = new THREE.Vector3();
 const cam = { yaw: 0, pos: new THREE.Vector3(), fov: 62, shake: 0 };
+// Where the camera may go: inside the barriers. Without this, the camera swings out behind the
+// barrier in tight corners and you look at the back of a sign instead of the road.
+const camLimit = { frames: null, max: 0, index: 0 };
+function keepCameraInside(pos) {
+    const fr = camLimit.frames;
+    if (!fr) return;
+    const n = fr.length, x = pos.x, z = -pos.z;   // three -> world
+    // The nearest track point is close to last frame's, so only look around it.
+    let best = camLimit.index, bestD = Infinity;
+    const range = camLimit.searched ? 12 : Math.ceil(n / 2);
+    for (let k = -range; k <= range; k++) {
+        const i = ((camLimit.index + k) % n + n) % n, f = fr[i];
+        const d = (f.x - x) ** 2 + (f.z - z) ** 2;
+        if (d < bestD) { bestD = d; best = i; }
+    }
+    camLimit.index = best; camLimit.searched = true;
+    if (bestD > 900) { camLimit.searched = false; return; }   // far away (e.g. a restart): search everything next time
+    const f = fr[best];
+    const side = (x - f.x) * f.rx + (z - f.z) * f.rz;
+    const over = Math.abs(side) - camLimit.max;
+    if (over <= 0) return;
+    const push = -Math.sign(side) * over;
+    pos.x += f.rx * push;
+    pos.z -= f.rz * push;
+}
 const fx = { lastSpeed: 0, smokeDebt: 0 };
 
 // ---------- Talking to C# ----------
@@ -241,6 +266,7 @@ function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
         x - Math.sin(cam.yaw * DEG) * distance, height, -(z - Math.cos(cam.yaw * DEG) * distance));
     if (snap) cam.pos.copy(desired);
     else cam.pos.lerp(desired, 1 - Math.exp(-14 * dt));
+    keepCameraInside(cam.pos);
 
     if (impact > 3) cam.shake = Math.min(0.4, cam.shake + impact * 0.03);
     cam.shake *= Math.exp(-8 * dt);
@@ -418,6 +444,9 @@ export async function start(dotnetRef, track) {
     const points = [];
     for (let i = 0; i < track.points.length; i += 2) points.push({ x: track.points[i], z: track.points[i + 1] });
     const frames = trackFrames(points);
+    camLimit.frames = frames;
+    camLimit.max = track.halfWidth + track.barrierMargin - 0.5;
+    camLimit.searched = false;
     const params = new URLSearchParams(location.search);
 
     const canvas = document.getElementById('view');
@@ -428,8 +457,11 @@ export async function start(dotnetRef, track) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.5 && !software, powerPreference: 'high-performance' });
     quality.maxRatio = Math.min(dpr, 2);
     renderer.setPixelRatio(quality.maxRatio);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;  // film-like colours: bright areas roll off softly
-    renderer.toneMappingExposure = 1.05;
+    // "Neutral" tone mapping keeps colours bright and true (the red car stays red), and only
+    // rolls off the very brightest highlights. ACES, which we used before, made everything
+    // a little darker and greyer.
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // sharper road far away

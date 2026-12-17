@@ -109,9 +109,10 @@ export function buildSky(scene) {
 
     // Two rings of hills: far ones bluer (air makes distant things look blue), near ones greener.
     const hills = new MeshBuilder();
-    const ring = (radius, base, amp, seed, colorTop, colorBottom) => {
-        const steps = 96;
-        const height = a => base + amp * (0.55 * Math.sin(a * 3 + seed) + 0.3 * Math.sin(a * 7 + seed * 2.3) + 0.15 * Math.sin(a * 17 + seed));
+    const ring = (radius, base, amp, seed, colorTop, colorBottom, bumps = 0) => {
+        const steps = bumps ? 360 : 96;
+        const height = a => base + amp * (0.55 * Math.sin(a * 3 + seed) + 0.3 * Math.sin(a * 7 + seed * 2.3) + 0.15 * Math.sin(a * 17 + seed))
+            + bumps * (Math.abs(Math.sin(a * 90 + seed)) + 0.6 * Math.abs(Math.sin(a * 157 + seed * 3)));   // tree tops
         for (let s = 0; s < steps; s++) {
             const a0 = s / steps * Math.PI * 2, a1 = (s + 1) / steps * Math.PI * 2;
             const p0 = new THREE.Vector3(Math.cos(a0) * radius, -4, Math.sin(a0) * radius);
@@ -129,7 +130,9 @@ export function buildSky(scene) {
     };
     const haze = SKY.horizon;
     ring(425, 30, 22, 0.3, col(0x8fb3cf).lerp(haze, 0.35), haze);
-    ring(395, 16, 14, 2.1, col(0x6f9c74).lerp(haze, 0.45), haze);
+    ring(395, 16, 14, 2.1, col(0x5a8f5e).lerp(haze, 0.35), haze);
+    // A dark, bumpy band just above the horizon: a far-away forest edge. Gives the view depth.
+    ring(370, 3, 4.5, 5.3, col(0x2e5a36).lerp(haze, 0.3), col(0x3d6a40).lerp(haze, 0.4), 1.6);
     const hillMesh = new THREE.Mesh(hills.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
     hillMesh.renderOrder = 9;
     group.add(hillMesh);
@@ -149,9 +152,11 @@ export function buildGround(scene, points, anisotropy) {
     const size = Math.max(maxX - minX, maxZ - minZ) + 900;
     // Mowed stripes, like the grass at a real circuit. One texture repeat = two 8 m stripes.
     const grass = canvasTexture(256, (ctx, s) => {
-        ctx.fillStyle = '#5fa04a'; ctx.fillRect(0, 0, s / 2, s);
-        ctx.fillStyle = '#6aad52'; ctx.fillRect(s / 2, 0, s / 2, s);
-        const spots = ['#558f42', '#74b85b', '#4f8a3f', '#66a64f'];
+        // A deep, slightly blue-green: reads as healthy grass and doesn't fight with the
+        // red kerbs and the car for attention (the old lime green did).
+        ctx.fillStyle = '#4d8c3b'; ctx.fillRect(0, 0, s / 2, s);
+        ctx.fillStyle = '#579741'; ctx.fillRect(s / 2, 0, s / 2, s);
+        const spots = ['#447f34', '#62a24a', '#3f7830', '#5a9a44'];
         for (let i = 0; i < 6000; i++) {
             ctx.fillStyle = spots[i % spots.length];
             ctx.globalAlpha = 0.5;
@@ -195,13 +200,24 @@ export function buildGround(scene, points, anisotropy) {
 
 /** Grey grain that is multiplied on top of the vertex colours (road, kerbs, gravel, barriers). */
 function detailTexture(anisotropy) {
-    return canvasTexture(256, (ctx, s) => {
-        ctx.fillStyle = '#e0e0e0';
+    return canvasTexture(512, (ctx, s) => {
+        ctx.fillStyle = '#dedede';
         ctx.fillRect(0, 0, s, s);
-        const shades = ['#c4c4c4', '#f6f6f6', '#b4b4b4', '#ffffff', '#d2d2d2'];
-        for (let i = 0; i < 16000; i++) {
+        // Big soft blotches first (patched, worn tarmac), then fine grain (the stones in it).
+        for (let i = 0; i < 60; i++) {
+            const x = Math.random() * s, y = Math.random() * s, r = 20 + Math.random() * 60;
+            const light = Math.random() < 0.5;
+            const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, light ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)');
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+        const shades = ['#bdbdbd', '#f2f2f2', '#adadad', '#ffffff', '#cccccc', '#9a9a9a'];
+        for (let i = 0; i < 60000; i++) {
             ctx.fillStyle = shades[i % shades.length];
-            ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5);
+            const size = Math.random() < 0.9 ? 1 + Math.random() : 2 + Math.random() * 1.5;
+            ctx.fillRect(Math.random() * s, Math.random() * s, size, size);
         }
     }, { srgb: false, anisotropy });
 }
@@ -214,8 +230,9 @@ export function buildTrack(scene, track, frames, anisotropy) {
 
     const surfaceMat = new THREE.MeshLambertMaterial({ map: detailTexture(anisotropy), vertexColors: true });
 
-    const asphalt = col(0x5a5c63), rubber = col(0x46474d), white = col(0xf4f4f4), red = col(0xd4202a);
-    const gravel = col(0xd2bc8c), blue = col(0x1f4fbf);
+    const asphalt = col(0x55585f), rubber = col(0x404247), white = col(0xf4f4f4), red = col(0xd4202a);
+    const gravel = col(0xd2bc8c);
+    const tyre = col(0x232326), tyreRing = col(0x3a3a3f), steel = col(0xc3cad3), post = col(0x7d848e);
 
     for (let start = 0; start < n; start += CHUNK) {
         // Road, lines, kerbs, gravel and barriers of this piece of track all go into one mesh.
@@ -248,18 +265,51 @@ export function buildTrack(scene, track, frames, anisotropy) {
                     strip(a, b, 0.015, 0.015, gravel, 1, 1, 1.5);
                 }
 
-                // Barrier: blue and white 4 m blocks, darker at the bottom (fake shading).
-                const color = Math.floor(i / 2) % 2 === 0 ? blue : white;
+                // Barriers. The kart bounces off a wall at `inner` (see the C# physics); this is
+                // only what it looks like. Outside of corners, where you'd hit it hardest: a tyre
+                // wall wrapped in a red/white belt, like at a real circuit. Everywhere else:
+                // steel rails (Armco) on posts, which you can see through underneath, so the
+                // circuit feels open instead of walled in.
                 const inner = hw + margin, outer = inner + BARRIER_THICKNESS, H = BARRIER_HEIGHT;
                 const p = (f, d, y) => at(f, side * d, y);
+                // A frame part of the way from f0 to f1 (for posts that sit between track points).
+                const mid = t => ({ x: f0.x + (f1.x - f0.x) * t, z: f0.z + (f1.z - f0.z) * t, rx: f0.rx + (f1.rx - f0.rx) * t, rz: f0.rz + (f1.rz - f0.rz) * t });
                 // On the left side everything is mirrored, so flip the corner order to keep faces pointing out.
-                const bq = (a, b, c, d, k) => side > 0
+                const face = (a, b, c, d, color, k) => side > 0
                     ? barriers.quad(a, b, c, d, color, k[0], k[1], k[2], k[3], 2)
                     : barriers.quad(b, a, d, c, color, k[1], k[0], k[3], k[2], 2);
-                const sides = [0.5, 1, 1, 0.5]; // bottom corners darker
-                bq(p(f0, inner, 0), p(f0, inner, H), p(f1, inner, H), p(f1, inner, 0), sides);   // facing the road
-                bq(p(f0, inner, H), p(f0, outer, H), p(f1, outer, H), p(f1, inner, H), [1.1, 1.1, 1.1, 1.1]); // top
-                bq(p(f1, outer, 0), p(f1, outer, H), p(f0, outer, H), p(f0, outer, 0), sides);   // back
+                const front = (g0, g1, d, y0, y1, color, kb = 1, kt = 1) => face(p(g0, d, y0), p(g0, d, y1), p(g1, d, y1), p(g1, d, y0), color, [kb, kt, kt, kb]);
+                const back = (g0, g1, d, y0, y1, color, kb = 1, kt = 1) => face(p(g1, d, y0), p(g1, d, y1), p(g0, d, y1), p(g0, d, y0), color, [kb, kt, kt, kb]);
+                const lid = (g0, g1, d0, d1, y, color, k = 1) => face(p(g0, d0, y), p(g0, d1, y), p(g1, d1, y), p(g1, d0, y), color, [k, k, k, k]);
+
+                if (outsideOf(i, side)) {
+                    // Tyre wall: belt on the front (red/white in 4 m panels), black tyres on top and behind.
+                    const belt = Math.floor(i / 2) % 2 === 0 ? red : white;
+                    front(f0, f1, inner, 0, H * 0.5, belt, 0.55, 1);
+                    front(f0, f1, inner, H * 0.5, H, belt, 1, 0.9);
+                    lid(f0, f1, inner, outer, H, tyre, 1);
+                    // Tyre rows on top: a lighter ring between two dark ones reads as round tyres.
+                    lid(f0, f1, inner + 0.12, inner + 0.22, H + 0.002, tyreRing, 1);
+                    lid(f0, f1, outer - 0.22, outer - 0.12, H + 0.002, tyreRing, 1);
+                    back(f0, f1, outer, 0, H, tyre, 0.5, 1);
+                } else {
+                    // Armco: two pressed-steel rails. Each rail is two strips, lit differently,
+                    // which fakes the W-shaped profile.
+                    for (const [y0, y1] of [[0.32, 0.62], [0.72, 1.02]]) {
+                        const ym = (y0 + y1) / 2;
+                        front(f0, f1, inner, y0, ym, steel, 0.7, 1.12);
+                        front(f0, f1, inner, ym, y1, steel, 1.12, 0.78);
+                        lid(f0, f1, inner, inner + 0.06, y1, steel, 1.15);
+                        back(f0, f1, inner + 0.06, y0, y1, steel, 0.6, 0.8);
+                    }
+                    // A post every 2 m (one per track segment), behind the rails.
+                    const g0 = mid(0.45), g1 = mid(0.55), d0 = inner + 0.06, d1 = inner + 0.2;
+                    front(g0, g1, d1, 0, H - 0.05, post, 0.45, 0.9);   // seen through the gap from the road
+                    back(g0, g1, d0 + 0.14, 0, H - 0.05, post, 0.45, 0.9);
+                    face(p(g1, d0, 0), p(g1, d0, H - 0.05), p(g1, d1, H - 0.05), p(g1, d1, 0), post, [0.5, 0.8, 0.8, 0.5]);
+                    face(p(g0, d1, 0), p(g0, d1, H - 0.05), p(g0, d0, H - 0.05), p(g0, d0, 0), post, [0.5, 0.8, 0.8, 0.5]);
+                    lid(g0, g1, d0, d1, H - 0.05, post, 1);
+                }
             }
         }
         const chunk = new THREE.Mesh(surface.build(), surfaceMat);
@@ -422,15 +472,22 @@ export function buildGrandstand(scene, track, frames) {
  */
 export function buildTrees(scene, trees, ...keepOut) {
     const trunk = 0x7a4f31;
+    // Soft, rounded shapes with smooth shading (not faceted): a fuller, friendlier look.
+    // A pine is four stacked cones; a leafy tree is a cluster of round blobs, lighter on top.
     const pine = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.2, 0.3, 2.4, 6), color: trunk, pos: [0, 1.2, 0] },
-        { geo: new THREE.ConeGeometry(1.75, 3.0, 7), color: 0x2f7a3e, pos: [0, 3.0, 0], flat: true, shadeBottom: 0.35 },
-        { geo: new THREE.ConeGeometry(1.25, 2.6, 7), color: 0x37884a, pos: [0, 4.5, 0], flat: true, shadeBottom: 0.3 },
+        { geo: new THREE.CylinderGeometry(0.18, 0.28, 2.0, 7), color: trunk, pos: [0, 1.0, 0] },
+        { geo: new THREE.ConeGeometry(1.9, 2.4, 10), color: 0x22603a, pos: [0, 2.6, 0], shadeBottom: 0.45 },
+        { geo: new THREE.ConeGeometry(1.55, 2.2, 10), color: 0x286c40, pos: [0, 3.7, 0], shadeBottom: 0.4 },
+        { geo: new THREE.ConeGeometry(1.15, 2.0, 10), color: 0x2f7746, pos: [0, 4.7, 0], shadeBottom: 0.35 },
+        { geo: new THREE.ConeGeometry(0.7, 1.6, 10), color: 0x37824d, pos: [0, 5.6, 0], shadeBottom: 0.3 },
     ]);
     const round = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.22, 0.32, 2.6, 6), color: trunk, pos: [0, 1.3, 0] },
-        { geo: new THREE.IcosahedronGeometry(1.8, 0), color: 0x5a9a3c, pos: [0, 3.9, 0], scale: [1, 1.1, 1], flat: true, shadeBottom: 0.4 },
-        { geo: new THREE.IcosahedronGeometry(1.1, 0), color: 0x67a845, pos: [0.7, 4.8, 0.3], flat: true, shadeBottom: 0.3 },
+        { geo: new THREE.CylinderGeometry(0.2, 0.32, 2.8, 7), color: trunk, pos: [0, 1.4, 0] },
+        { geo: new THREE.CylinderGeometry(0.08, 0.12, 1.2, 5), color: trunk, pos: [0.4, 2.7, 0], rot: [0, 0, -0.6] },
+        { geo: new THREE.IcosahedronGeometry(1.6, 1), color: 0x3f7f2e, pos: [0, 3.6, 0], scale: [1.1, 0.95, 1.1], shadeBottom: 0.5 },
+        { geo: new THREE.IcosahedronGeometry(1.25, 1), color: 0x4a8c33, pos: [1.0, 4.1, 0.3], shadeBottom: 0.4 },
+        { geo: new THREE.IcosahedronGeometry(1.2, 1), color: 0x468831, pos: [-0.9, 4.0, -0.4], shadeBottom: 0.4 },
+        { geo: new THREE.IcosahedronGeometry(1.1, 1), color: 0x58a03c, pos: [0.1, 4.9, 0.1], shadeBottom: 0.3 },
     ]);
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
