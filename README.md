@@ -115,8 +115,10 @@ On phones and tablets the browser game shows touch buttons.
 dotnet test
 ```
 
-49 tests: kart physics, track generator (a whole year of tracks, each with a hairpin, slow corners and a long straight), lap checking and
-anti-cheat, ghost format, and the API end to end (sign-up, laps, leaderboards,
+80 tests: kart physics, track generator (a whole year of tracks: at most half of each lap
+flat out, at least 5 braking zones, no endless straights), a robot driver showing a clean
+lap beats a sloppy one and never braking ends off the track, lap checking and anti-cheat,
+live gaps to ghosts, ghost format, and the API end to end (sign-up, laps, leaderboards,
 groups, streaks) against a throwaway SQLite database with a fake clock.
 
 ### 4. Track preview (Python)
@@ -144,21 +146,43 @@ today's track looks like and what counts as a finished lap.
 
 `DailyChallenge.ForDate` hashes the date into a seed. `TrackGenerator` turns the seed into
 a track: random points → convex hull (its long edges become straights) → edge midpoints
-pushed in or out (hairpins, chicanes, esses) → smooth centripetal Catmull-Rom curve →
-evenly spaced points. Tracks are rejected if a corner is too tight to drive, if roads
-overlap, or if they're boring: every track needs at least one hairpin, two slow corners
-and an 80 m straight. The kart's stats and the names come from the same seed. We use our own
+pushed in or out, one bend for every ~55 m (hairpins, chicanes, esses) → smooth
+centripetal Catmull-Rom curve → evenly spaced points. Tracks are rejected if a corner is
+too tight to drive, if roads overlap, or if they're boring. "Boring" is measured, not
+guessed: `SpeedProfile` works out the fastest possible speed at every point (corner limit,
+then a forwards pass for acceleration and a backwards pass for braking, like a race
+engineer's lap simulation). A track must have at least 5 braking zones, at most half the
+lap flat out, a hairpin, and a longest straight between 50 and 120 m. The kart's stats and the names come from the same seed. We use our own
 random number generator because `System.Random` differs between .NET and Unity.
 
 ### Handling
 
 `KartSimulation` is arcade physics written by hand rather than Unity wheel colliders:
 throttle and brake change forward speed, steering turns the kart, and grip turns sideways
-slide back into forward speed. The faster you go, the less the kart can turn, so wide
-bends are flat out, tight corners need braking, and drifting lets you carry speed
-through the corners in between. Holding drift lowers grip so the kart slides; drifting for
-0.8 s and letting go gives a speed boost. All the numbers are in `KartTuning` and can be
-tweaked live in the Inspector.
+slide back into forward speed. What makes it a driving game rather than "hold W":
+
+- **Grip limit.** Going round a corner of radius r at speed v needs v²/r of sideways grip,
+  and the tyres have at most `CornerGrip`. So the fastest you can take a corner is
+  √(grip × radius): hairpins need hard braking, medium corners a lift, sweepers are flat out.
+- **Acceleration fades near top speed**, like a real engine. A slow corner exit costs you
+  all the way down the next straight, so the braking point and exit speed matter.
+- **Drifting is a trade.** It raises the grip limit (tighter line at speed) but scrubs
+  speed while you slide. Let go after 0.7 s for a small boost (orange sparks) or 1.6 s for
+  a big one (purple). Touch a wall or the grass and the drift and its boost are lost.
+- **Walls hurt.** A crash costs speed in proportion to how hard you hit.
+
+All the numbers are in `KartTuning` and can be tweaked live in the Inspector.
+
+### A real time trial
+
+- Four sectors with F1 colours: purple = your best ever sector today, green = faster than
+  in your best lap, yellow = slower. The results show your *ideal lap* (best sectors added up).
+- A live gap under the timer to your best lap and to your rival's ghost (a friend who is
+  just ahead of you, or the player just ahead on the world board). `LapProgress` tracks how
+  far round the lap you are; `LapTimeline` knows when the ghost was at the same spot.
+- Leaderboards show the gap to the leader.
+- Sense of speed: low camera, field of view that widens with speed, speed lines and a
+  little buzz near top speed and in boosts.
 
 ### No lag
 

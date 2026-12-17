@@ -1,6 +1,7 @@
 @* The HUD and menus, drawn as HTML on top of the 3D canvas. Logic is in GameScreen.razor.cs. *@
 
 <canvas id="view"></canvas>
+<canvas id="speedlines"></canvas>
 
 <div class="hud">
     <section class="day-info panel">
@@ -19,7 +20,12 @@
         <div id="timer" class="time @(race.LapInvalid ? "invalid" : "")">@Timer</div>
         <div class="sub">
             @if (race.BestFrames > 0) { <span>Best @DailyChallenge.FormatTime(race.BestFrames)</span> }
-            @if (race.State == RaceState.Racing) { <span>CP @race.SplitsReached/@race.CheckpointCount</span> }
+            @if (race.State == RaceState.Racing) { <span>Sector @Math.Min(race.SplitsReached + 1, race.CheckpointCount)/@race.CheckpointCount</span> }
+        </div>
+        @* Live gaps, written by game.js every frame: green = ahead, red = behind. *@
+        <div class="gaps">
+            <span class="gap-row" id="gap-pb-row"><small>vs best</small> <b id="gap-pb"></b></span>
+            <span class="gap-row" id="gap-rival-row"><small>vs @race.FriendGhost.Label</small> <b id="gap-rival"></b></span>
         </div>
         @if (ShowInvalidWarning)
         {
@@ -31,8 +37,13 @@
         }
         else if (ShowSplit)
         {
-            <div class="split @(race.LastSplitDeltaSeconds <= 0 ? "faster" : "slower")">
-                @(race.LastSplitDeltaSeconds <= 0 ? "-" : "+")@Math.Abs(race.LastSplitDeltaSeconds).ToString("0.000")
+            int i = race.LastSectorIndex;
+            <div class="split">
+                <span class="sector-chip @RatingClass(race.SectorRatings[i])">S@(i + 1) @Sector(race.SectorFrames[i])</span>
+                @if (race.HasSplitDelta)
+                {
+                    <span class="@(race.LastSplitDeltaSeconds <= 0 ? "faster" : "slower")">@Gap(race.LastSplitDeltaSeconds)</span>
+                }
             </div>
         }
     </section>
@@ -68,7 +79,8 @@
     <div class="speed"><span id="speed">0</span> <small>km/h</small></div>
 
     <div class="hints">
-        W/S or arrows: drive · A/D: steer · Space: drift (release for boost) · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
+        W/S or arrows: drive and brake · A/D: steer · Space: drift · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
+        Brake before the corner, not in it. Drift through it and let go when the sparks turn orange (or purple) for a boost. Hitting a wall loses it.<br />
         Track limits: go fully past the white line and the lap is deleted.
     </div>
 
@@ -88,8 +100,33 @@
             }
             <div>
                 @if (race.LastWasPersonalBest) { <span class="faster">New personal best!</span> }
-                else if (race.BestFrames > 0) { <span>Your best today: @DailyChallenge.FormatTime(race.BestFrames)</span> }
+                else if (race.BestFrames > 0) { <span>Your best today: @DailyChallenge.FormatTime(race.BestFrames) (@Gap(DailyChallenge.FramesToSeconds(race.LastFrames - race.BestFrames)))</span> }
             </div>
+            <table class="sectors">
+                <tr><th></th>@for (int i = 0; i < race.CheckpointCount; i++) { <th>S@(i + 1)</th> }</tr>
+                <tr>
+                    <td>This lap</td>
+                    @for (int i = 0; i < race.CheckpointCount; i++)
+                    {
+                        <td class="@RatingClass(race.SectorRatings[i])">@Sector(race.SectorFrames[i])</td>
+                    }
+                </tr>
+                <tr>
+                    <td>Your best</td>
+                    @for (int i = 0; i < race.CheckpointCount; i++)
+                    {
+                        <td>@Sector(i < race.BestSectors.Length ? race.BestSectors[i] : 0)</td>
+                    }
+                </tr>
+            </table>
+            @if (race.IdealFrames > 0 && race.IdealFrames < race.BestFrames)
+            {
+                <div class="small">Ideal lap (your best sectors together): <b>@DailyChallenge.FormatTime(race.IdealFrames)</b>, @DailyChallenge.FramesToSeconds(race.BestFrames - race.IdealFrames).ToString("0.000") s still on the table.</div>
+            }
+            @if (race.FriendGhost.HasLap && race.BestFrames > 0)
+            {
+                <div class="small">@race.FriendGhost.Label: @DailyChallenge.FormatTime(race.FriendGhost.Frames) (you @Gap(DailyChallenge.FramesToSeconds(race.BestFrames - race.FriendGhost.Frames)))</div>
+            }
             <div class="small">
                 @if (race.LapInvalid) { <span>Stay inside the white lines (kerbs are fine).</span> }
                 else if (Online.Submitting) { <span>Sending your lap…</span> }

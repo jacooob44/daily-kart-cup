@@ -10,6 +10,19 @@ public enum RaceState
     Finished,
 }
 
+/// <summary>How a sector compares, like the colours on an F1 timing screen.</summary>
+public enum SectorRating
+{
+    /// <summary>No earlier time to compare with.</summary>
+    None,
+    /// <summary>Your fastest ever time through this sector today (purple).</summary>
+    Best,
+    /// <summary>Faster than in your personal-best lap (green).</summary>
+    Faster,
+    /// <summary>Slower than in your personal-best lap (yellow).</summary>
+    Slower,
+}
+
 /// <summary>
 /// One attempt at today's lap: countdown, recording, checkpoints, finish, personal best
 /// and ghosts. Pure C#, no browser code: the page calls <see cref="Step"/> 60 times a
@@ -22,6 +35,7 @@ public sealed class RaceSession
 
     readonly LocalStore store;
     readonly List<GhostSample> recording = new(4096);
+    readonly LapProgress progress;
     LapTracker tracker;
     int countdownSteps;
 
@@ -39,6 +53,20 @@ public sealed class RaceSession
 
     public int BestFrames { get; private set; }
     public int[] BestSplits { get; private set; } = [];
+
+    /// <summary>
+    /// Your fastest time through each sector today, from any lap. Added up they make your
+    /// "ideal lap": what you could do if you strung your best bits together.
+    /// </summary>
+    public int[] BestSectors { get; private set; } = [];
+    public int IdealFrames => BestSectors.Length == CheckpointCount && BestSectors.All(f => f > 0) ? BestSectors.Sum() : 0;
+
+    /// <summary>Sector times of the lap being driven (or just finished), and how each compares.</summary>
+    public int[] SectorFrames { get; } 
+    public SectorRating[] SectorRatings { get; }
+
+    /// <summary>Metres round the lap (for the live gap to the ghosts).</summary>
+    public float ProgressMetres => progress.Metres;
     public int LastFrames { get; private set; }
     public bool LastWasPersonalBest { get; private set; }
 
@@ -53,12 +81,15 @@ public sealed class RaceSession
 
     /// <summary>Latest checkpoint compared with your best: negative = faster.</summary>
     public float LastSplitDeltaSeconds { get; private set; }
+    /// <summary>Which sector was just completed (0-based) and how it went.</summary>
+    public int LastSectorIndex { get; private set; } = -1;
+    public bool HasSplitDelta { get; private set; }
     /// <summary>Race frame when the split was shown (to fade it out after a while).</summary>
     public int LastSplitFrame { get; private set; } = -1000;
 
     public bool ShowGhosts { get; private set; }
-    public GhostPlayback PersonalBestGhost { get; } = new("Your best");
-    public GhostPlayback FriendGhost { get; } = new("Friend");
+    public GhostPlayback PersonalBestGhost { get; }
+    public GhostPlayback FriendGhost { get; }
 
     /// <summary>Pose before the latest step, so the picture can be smoothed between steps.</summary>
     public Vec2 PreviousPosition { get; private set; }
@@ -73,6 +104,11 @@ public sealed class RaceSession
         this.store = store;
         Kart = new KartBody(daily.Track);
         tracker = new LapTracker(daily.Track);
+        progress = new LapProgress(daily.Track);
+        PersonalBestGhost = new GhostPlayback("Your best", daily.Track);
+        FriendGhost = new GhostPlayback("Rival", daily.Track);
+        SectorFrames = new int[CheckpointCount];
+        SectorRatings = new SectorRating[CheckpointCount];
         ShowGhosts = store.ShowGhosts;
 
         store.ForgetOtherDays(daily.DateKey);
@@ -80,8 +116,11 @@ public sealed class RaceSession
         {
             BestFrames = frames;
             BestSplits = splits;
-            if (ghost.Length > 0) PersonalBestGhost.SetLap(GhostCodec.FromBase64(ghost));
+            if (ghost.Length > 0) PersonalBestGhost.SetLap(GhostCodec.FromBase64(ghost), frames: frames);
         }
+        BestSectors = store.GetBestSectors(daily.DateKey, CheckpointCount);
+        if (BestSectors.Length != CheckpointCount && BestSplits.Length == CheckpointCount)
+            BestSectors = SectorsFromSplits(BestSplits);
 
         BeginCountdown(FirstCountdownSteps);
     }
@@ -140,6 +179,10 @@ public sealed class RaceSession
         State = RaceState.Racing;
         LapInvalid = false;
         tracker = new LapTracker(Daily.Track);
+        progress.Reset();
+        Array.Clear(SectorFrames);
+        Array.Clear(SectorRatings);
+        LastSectorIndex = -1;
         recording.Clear();
         Attempts++;
         RecordStep(); // frame 0 = standing on the start line
@@ -150,6 +193,7 @@ public sealed class RaceSession
         // Rounded exactly like the upload, so our finish frame matches the server's.
         var sample = GhostCodec.Round(new GhostSample(Kart.Position.X, Kart.Position.Z, Kart.Motion.Yaw));
         recording.Add(sample);
+        progress.Step(sample.Position);
 
         if (!LapInvalid && Kart.BeyondTrackLimits)
         {
@@ -174,9 +218,29 @@ public sealed class RaceSession
 
     void ShowSplitDelta(int index)
     {
-        if (index < 0 || index >= BestSplits.Length) return;
-        LastSplitDeltaSeconds = DailyChallenge.FramesToSeconds(tracker.SplitFrames[index] - BestSplits[index]);
+        if (index < 0 || index >= CheckpointCount) return;
+
+        // This sector's time, and how it compares (F1 colours).
+        int sector = tracker.SplitFrames[index] - (index > 0 ? tracker.SplitFrames[index - 1] : 0);
+        SectorFrames[index] = sector;
+        int bestEver = index < BestSectors.Length ? BestSectors[index] : 0;
+        int inPb = BestSplits.Length == CheckpointCount ? SectorsFromSplits(BestSplits)[index] : 0;
+        SectorRatings[index] = LapInvalid ? SectorRating.None
+            : bestEver == 0 || sector < bestEver ? SectorRating.Best
+            : inPb > 0 && sector < inPb ? SectorRating.Faster
+            : SectorRating.Slower;
+        LastSectorIndex = index;
+
+        HasSplitDelta = index < BestSplits.Length;
+        if (HasSplitDelta) LastSplitDeltaSeconds = DailyChallenge.FramesToSeconds(tracker.SplitFrames[index] - BestSplits[index]);
         LastSplitFrame = tracker.Frame;
+    }
+
+    static int[] SectorsFromSplits(int[] splits)
+    {
+        var sectors = new int[splits.Length];
+        for (int i = 0; i < splits.Length; i++) sectors[i] = splits[i] - (i > 0 ? splits[i - 1] : 0);
+        return sectors;
     }
 
     void Finish()
@@ -191,13 +255,20 @@ public sealed class RaceSession
         }
         LastWasPersonalBest = BestFrames == 0 || LastFrames < BestFrames;
 
+        // Remember the fastest time through each sector, from any valid lap.
+        var best = BestSectors.Length == CheckpointCount ? (int[])BestSectors.Clone() : new int[CheckpointCount];
+        for (int i = 0; i < CheckpointCount; i++)
+            if (best[i] == 0 || SectorFrames[i] < best[i]) best[i] = SectorFrames[i];
+        BestSectors = best;
+        store.SaveBestSectors(Daily.DateKey, BestSectors);
+
         string ghost = GhostCodec.ToBase64(recording);
         if (LastWasPersonalBest)
         {
             BestFrames = LastFrames;
             BestSplits = (int[])tracker.SplitFrames.Clone();
             store.SaveBest(Daily.DateKey, BestFrames, BestSplits, ghost);
-            PersonalBestGhost.SetLap([.. recording]);
+            PersonalBestGhost.SetLap([.. recording], frames: LastFrames);
         }
         LapFinished?.Invoke(ghost, LastWasPersonalBest);
     }

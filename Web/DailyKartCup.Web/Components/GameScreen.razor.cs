@@ -78,7 +78,7 @@ public partial class GameScreen : IAsyncDisposable
     }
 
     // Filled in every frame and handed to JavaScript. Reusing one array means no garbage per frame.
-    readonly double[] frameOut = new double[21];
+    readonly double[] frameOut = new double[24];
 
     /// <summary>
     /// Fallback for browsers where the fast route isn't available (see game.js).
@@ -112,7 +112,7 @@ public partial class GameScreen : IAsyncDisposable
         Vec2 position = Vec2.Lerp(race.PreviousPosition, race.Kart.Position, alpha);
         float yaw = Angles.Lerp(race.PreviousYaw, race.Kart.Motion.Yaw, alpha);
         var motion = race.Kart.Motion;
-        bool boostReady = motion.IsDrifting && motion.DriftTime >= daily.Kart.DriftBoostTime;
+        int boostLevel = KartSimulation.BoostLevel(motion, daily.Kart);
 
         double ghostFrame = race.State switch
         {
@@ -123,12 +123,16 @@ public partial class GameScreen : IAsyncDisposable
         bool showPb = race.PersonalBestGhost.TryGetPose(ghostFrame, out float px, out float pz, out float pyaw) && race.ShowGhosts;
         bool showFriend = race.FriendGhost.TryGetPose(ghostFrame, out float fx, out float fz, out float fyaw) && race.ShowGhosts;
 
+        // Live gaps: when did the ghosts reach the spot where you are now?
+        float? gapToBest = race.State == RaceState.Racing ? race.PersonalBestGhost.GapSeconds(race.ProgressMetres, race.Frame) : null;
+        float? gapToRival = race.State == RaceState.Racing ? race.FriendGhost.GapSeconds(race.ProgressMetres, race.Frame) : null;
+
         if (toast != null && DateTime.UtcNow > toastUntil) toast = null;
 
         // Only redraw the HTML HUD when something on it changes. The timer and speed change
         // every frame, so game.js writes those two numbers itself; that keeps each frame cheap.
         var hud = (race.State, CountdownText, race.SplitsReached, ShowSplit, race.ShowGhosts,
-                   race.LapInvalid, ShowInvalidWarning, race.BestFrames, toast);
+                   race.LapInvalid, ShowInvalidWarning, race.BestFrames, toast, race.FriendGhost.Label);
         if (!hud.Equals(lastHud))
         {
             lastHud = hud;
@@ -139,7 +143,7 @@ public partial class GameScreen : IAsyncDisposable
         o[0] = position.X; o[1] = position.Z; o[2] = yaw;              // kart
         o[3] = race.Kart.SpeedKmh;
         o[4] = motion.IsDrifting ? motion.DriftDirection : 0;
-        o[5] = boostReady ? 1 : 0;
+        o[5] = boostLevel;                                              // 0 none, 1 small, 2 big boost ready
         o[6] = race.Kart.LastImpactSpeed;
         o[7] = showPb ? 1 : 0; o[8] = px; o[9] = pz; o[10] = pyaw;      // personal best ghost
         o[11] = showFriend ? 1 : 0; o[12] = fx; o[13] = fz; o[14] = fyaw; // friend ghost
@@ -149,6 +153,9 @@ public partial class GameScreen : IAsyncDisposable
         o[18] = race.Kart.BeyondTrackLimits ? 1 : 0;                    // off the track right now
         o[19] = motion.LateralSpeed;                                     // sliding sideways (m/s): skid marks, smoke
         o[20] = race.Kart.InRunOff ? 1 : 0;                              // on grass/gravel: dust
+        o[21] = gapToBest ?? double.NaN;                                 // live gap to your best (s), NaN = none
+        o[22] = gapToRival ?? double.NaN;                                // live gap to the rival ghost (s)
+        o[23] = daily.Kart.MaxSpeed * 3.6;                               // top speed (km/h), for speed effects
         return o;
     }
 
@@ -195,7 +202,7 @@ public partial class GameScreen : IAsyncDisposable
 
         var ghost = await Online.FetchGhostAsync(pick.RunId);
         if (ghost != null && ghost.Ghost.Length > 0)
-            race.FriendGhost.SetLap(GhostCodec.FromBase64(ghost.Ghost), ghost.PlayerName);
+            race.FriendGhost.SetLap(GhostCodec.FromBase64(ghost.Ghost), ghost.PlayerName, ghost.Frames);
     }
 
     // ---------- Buttons ----------
@@ -276,7 +283,20 @@ public partial class GameScreen : IAsyncDisposable
     bool ShowInvalidWarning => race.LapInvalid && race.State == RaceState.Racing &&
                                race.Frame - race.InvalidAtFrame < 3 * DailyChallenge.StepsPerSecond;
 
-    bool ShowSplit => race.State == RaceState.Racing && race.Frame - race.LastSplitFrame < 3 * DailyChallenge.StepsPerSecond;
+    bool ShowSplit => race.State == RaceState.Racing && race.LastSectorIndex >= 0 &&
+                      race.Frame - race.LastSplitFrame < 3 * DailyChallenge.StepsPerSecond;
+
+    static string RatingClass(SectorRating r) => r switch
+    {
+        SectorRating.Best => "purple",
+        SectorRating.Faster => "faster",
+        SectorRating.Slower => "slower",
+        _ => "",
+    };
+
+    static string Gap(float seconds) => (seconds <= 0 ? "-" : "+") + Math.Abs(seconds).ToString("0.000");
+
+    static string Sector(int frames) => frames > 0 ? DailyChallenge.FramesToSeconds(frames).ToString("0.000") : "-";
 
     /// <summary>3-2-1 before the first lap, "Ready" before a restart, then "GO!" for a moment.</summary>
     string? CountdownText
