@@ -51,16 +51,16 @@ namespace DailyKartCup.Kart
     public sealed class KartTuning
     {
         // Speed
-        public float MaxSpeed = 27f;          // m/s (about 97 km/h)
+        public float MaxSpeed = 32f;          // m/s (about 115 km/h)
         public float MaxReverseSpeed = 6f;    // m/s
         public float Acceleration = 16f;      // m/s gained per second from a standstill...
-        public float TopEndAcceleration = 0.25f; // ...fading to this share of it near top speed
-        public float BrakeDeceleration = 26f; // m/s lost per second when braking in a straight line
+        public float TopEndAcceleration = 0.15f; // ...fading to this share of it near top speed
+        public float BrakeDeceleration = 20f; // m/s lost per second when braking in a straight line
         public float CoastDeceleration = 5f;  // m/s lost per second with no throttle (engine braking)
 
         // Steering
         public float TurnSpeed = 135f;        // degrees per second at full lock, at low speed
-        public float CornerGrip = 21f;        // most sideways acceleration (m/s²) the tyres can take: this decides how fast a corner can be taken
+        public float CornerGrip = 17f;        // most sideways acceleration (m/s²) the tyres can take: this decides how fast a corner can be taken
         public float FullSteerSpeed = 6f;     // below this speed, steering is reduced
         public float SteerResponse = 900f;    // how fast turning ramps up/down (deg/s per s)
         public float SteerRate = 6f;          // how fast the wheel turns towards the key (full lock in 1/6 s)

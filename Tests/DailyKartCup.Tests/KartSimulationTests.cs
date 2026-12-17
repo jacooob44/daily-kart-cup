@@ -47,7 +47,7 @@ namespace DailyKartCup.Tests
         public void NormalCornering_KeepsSpeedAndBarelySlides()
         {
             // Steering within what the tyres can give (no understeer).
-            var m = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 0.3f }, 1f);
+            var m = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 0.15f }, 1f);
             Assert.False(m.AtGripLimit);
             Assert.True(TotalSpeed(m) > tuning.MaxSpeed * 0.95f, $"speed was {TotalSpeed(m)}");
             Assert.True(Math.Abs(m.LateralSpeed) < 2f, $"slide was {m.LateralSpeed}");
@@ -66,7 +66,7 @@ namespace DailyKartCup.Tests
             // Grip limit: speed² / radius can't be more than CornerGrip.
             Assert.True(KartSimulation.MaxCornerSpeed(12f, tuning) < tuning.MaxSpeed * 0.6f);
             Assert.True(KartSimulation.MaxCornerSpeed(25f, tuning) < tuning.MaxSpeed * 0.9f);
-            Assert.Equal(tuning.MaxSpeed, KartSimulation.MaxCornerSpeed(60f, tuning), 1);
+            Assert.Equal(tuning.MaxSpeed, KartSimulation.MaxCornerSpeed(80f, tuning), 1);
             Assert.Equal(Math.Sqrt(tuning.CornerGrip * 20f), KartSimulation.MaxCornerSpeed(20f, tuning), 1);
         }
 
@@ -98,7 +98,7 @@ namespace DailyKartCup.Tests
         {
             // Understeer: yanking full lock at top speed is slower than a gentle input.
             var full = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 1 }, 1f);
-            var gentle = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 0.3f }, 1f);
+            var gentle = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 0.15f }, 1f);
             Assert.True(full.AtGripLimit);
             Assert.True(TotalSpeed(full) < TotalSpeed(gentle) - 1f, $"full {TotalSpeed(full)}, gentle {TotalSpeed(gentle)}");
         }

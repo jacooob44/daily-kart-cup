@@ -63,11 +63,11 @@ namespace DailyKartCup.Core
             float speed = rng.Range(0f, 1f), accel = rng.Range(0f, 1f), grip = rng.Range(0f, 1f), brakes = rng.Range(0f, 1f);
             Kart = new KartTuning
             {
-                MaxSpeed = Lerp(25f, 29f, speed),
+                MaxSpeed = Lerp(30f, 34f, speed),
                 Acceleration = Lerp(14f, 18f, accel),
-                CornerGrip = Lerp(19.5f, 22.5f, grip),
+                CornerGrip = Lerp(16f, 18.5f, grip),
                 Grip = Lerp(30f, 50f, grip),
-                BrakeDeceleration = Lerp(23f, 29f, brakes),
+                BrakeDeceleration = Lerp(18f, 22f, brakes),
             };
             Ratings = new KartRatings
             {
