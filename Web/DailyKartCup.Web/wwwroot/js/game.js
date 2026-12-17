@@ -468,13 +468,13 @@ export async function start(dotnetRef, track) {
 
     scene = new THREE.Scene();
     scene.background = SKY.horizon.clone();
-    scene.fog = new THREE.Fog(SKY.horizon, 90, 400);
+    scene.fog = new THREE.Fog(SKY.horizon, 110, 420);
     camera = new THREE.PerspectiveCamera(62, 1, 0.1, 450); // nothing past the fog is drawn
 
-    // Less fill light and a stronger, warmer sun than before: more contrast between the lit
-    // and shaded sides of things, so shapes read better (barriers, boards, the kart).
-    scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4f6e34, 1.0));
-    sun = new THREE.DirectionalLight(0xffe9c8, 3.1);
+    // Soft, warm light: lots of fill from the sky and a gentle sun. Shadows are there but
+    // never black, which gives the calm, painted look.
+    scene.add(new THREE.HemisphereLight(0xf3efe4, 0x8c9a6c, 1.7));
+    sun = new THREE.DirectionalLight(0xfff0d8, 2.1);
     sun.castShadow = true;
     sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     sun.shadow.bias = -0.0004;
