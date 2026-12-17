@@ -253,7 +253,7 @@ table.sectors td.slower { color: #ffd23f; }
 }
 
 /* Corner coach, kept small and low so the road ahead stays clear. C hides it. */
-.callout, .verdict { top: auto; bottom: 64px; padding: 4px 12px; gap: 8px; border-radius: 6px; border-bottom-width: 3px; background: rgba(18, 20, 26, 0.7); }
+.callout, .verdict { top: 16px; bottom: auto; padding: 4px 12px; gap: 8px; border-radius: 6px; border-bottom-width: 3px; background: rgba(18, 20, 26, 0.7); }
 .callout .turn { font-size: 15px; }
 .callout .kmh { font-size: 24px; }
 .callout .kmh small { font-size: 12px; }
@@ -263,4 +263,4 @@ table.sectors td.slower { color: #ffd23f; }
 .verdict b { font-size: 16px; }
 .verdict span { font-size: 13px; opacity: 0.9; }
 body.coach-off .callout, body.coach-off .verdict { display: none; }
-@media (max-width: 800px) { .callout, .verdict { top: auto; bottom: 150px; } }
+@media (max-width: 800px) { .callout, .verdict { top: 120px; bottom: auto; } }

@@ -27,7 +27,7 @@ import { softDot } from './geometry.js';
 import { buildCornerMarkers } from './coach.js';
 
 const DEG = Math.PI / 180;
-const COLORS = { kart: 0xd2542c, pbGhost: 0x9be7ff, friendGhost: 0xffd23f };
+const COLORS = { kart: 0xbf3a2b, pbGhost: 0x9be7ff, friendGhost: 0xffd23f };
 
 let tick = null;            // calls C#'s Tick (fast [JSExport] route, or JSON fallback)
 let renderer, scene, camera, sun, sky;
