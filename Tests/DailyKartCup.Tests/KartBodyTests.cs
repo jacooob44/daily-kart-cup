@@ -141,6 +141,20 @@ namespace DailyKartCup.Tests
 
         [Theory]
         [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(9)]
+        public void Arriving_too_fast_is_slower_than_a_clean_lap(int dayOffset)
+        {
+            // Overdriving: the kart still turns in, but slides wide and loses time (or the lap).
+            var day = DailyChallenge.ForDate(DailyChallenge.FirstDay.AddDays(dayOffset));
+            var clean = Autopilot.DriveLap(day, cornerSpeed: 0.9f);
+            var tooFast = Autopilot.DriveLap(day, cornerSpeed: 1.2f);
+            bool tooFastValid = LapValidator.Validate(day.Track, day.Kart, tooFast).IsValid;
+            Assert.True(!tooFastValid || tooFast.Count > clean.Count, "arriving too fast should not pay off");
+        }
+
+        [Theory]
+        [InlineData(0)]
         [InlineData(7)]
         public void Never_braking_ends_off_the_track(int dayOffset)
         {
@@ -151,51 +165,10 @@ namespace DailyKartCup.Tests
         }
     }
 
-    /// <summary>
-    /// A simple robot driver: steers towards a point on the centre line ahead and follows the
-    /// track's ideal speeds (<see cref="SpeedProfile"/>), scaled by how brave it is.
-    /// </summary>
+    /// <summary>Drives laps with the game's own robot driver.</summary>
     static class Autopilot
     {
-        /// <param name="cornerSpeed">Share of the ideal speed to aim for: 0.8 = careful, 0.9 = quick, 1+ = too brave.</param>
-        public static List<GhostSample> DriveLap(DailyChallenge day, float cornerSpeed = 0.85f)
-        {
-            Track track = day.Track;
-            var profile = new SpeedProfile(track, day.Kart);
-            var body = new KartBody(track);
-            var tracker = new LapTracker(track);
-            var samples = new List<GhostSample>();
-
-            while (samples.Count < GhostCodec.MaxSamples)
-            {
-                // Record exactly like the game does: rounded, then fed to the lap tracker.
-                var sample = GhostCodec.Round(new GhostSample(body.Position.X, body.Position.Z, body.Motion.Yaw));
-                samples.Add(sample);
-                if (tracker.Step(sample.Position) == LapEvent.Finished) break;
-
-                int index = body.NearestPoint;
-                float speed = body.Motion.ForwardSpeed;
-
-                // Look further ahead the faster we go.
-                Vec2 target = track.Point(index + 3 + (int)(speed * 0.25f));
-                Vec2 forward = Vec2.FromYawDegrees(body.Motion.Yaw);
-                Vec2 toTarget = (target - body.Position).Normalized;
-                float error = (float)(Math.Atan2(Vec2.Cross(toTarget, forward), Vec2.Dot(toTarget, forward)) * 180.0 / Math.PI);
-
-                // Aim for the slowest ideal speed just ahead (a moment of reaction time).
-                float targetSpeed = float.MaxValue;
-                int reaction = 2 + (int)(speed * 0.15f);
-                for (int k = 0; k <= reaction; k++) targetSpeed = Math.Min(targetSpeed, profile.Speeds[track.Wrap(index + k)]);
-                targetSpeed *= cornerSpeed;
-
-                var input = new KartInputFrame
-                {
-                    Steer = Math.Max(-1f, Math.Min(1f, error / 8f)),
-                    Throttle = speed < targetSpeed ? 1f : (speed > targetSpeed + 0.5f ? -1f : 0f),
-                };
-                body.Step(input, day.Kart, DailyChallenge.StepSeconds);
-            }
-            return samples;
-        }
+        public static List<GhostSample> DriveLap(DailyChallenge day, float cornerSpeed = 0.85f) =>
+            RobotDriver.DriveLap(day.Track, day.Kart, cornerSpeed);
     }
 }

@@ -27,7 +27,7 @@ namespace DailyKartCup.Dev
             GUI.matrix = Matrix4x4.identity;
             var m = kart.Motion;
             float fps = smoothedFrameTime > 0f ? 1f / smoothedFrameTime : 0f;
-            string limit = m.AtGripLimit ? "understeer" : "-";
+            string limit = m.AtGripLimit ? "sliding" : "-";
 
             var area = new Rect(10, Screen.height / 2f - 60, 240, 120);
             GUI.Box(area, "Debug (F1)");

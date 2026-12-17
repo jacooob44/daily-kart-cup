@@ -14,6 +14,11 @@
             <span title="Grip">GRP @Stars(daily.Ratings.Grip)</span>
             <span title="Brakes">BRK @Stars(daily.Ratings.Braking)</span>
         </div>
+        <div class="medals">
+            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 1 ? "got" : "")">🥉 @DailyChallenge.FormatTime(race.Medals.BronzeFrames)</span>
+            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 2 ? "got" : "")">🥈 @DailyChallenge.FormatTime(race.Medals.SilverFrames)</span>
+            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 3 ? "got" : "")">🥇 @DailyChallenge.FormatTime(race.Medals.GoldFrames)</span>
+        </div>
     </section>
 
     <section class="timer">
@@ -80,7 +85,7 @@
 
     <div class="hints">
         W/S or arrows: throttle and brake · A/D: steer · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
-        Brake in a straight line before the corner, turn in, then back on the throttle. Braking while turning hard costs grip, and steering harder than the tyres allow just scrubs speed.<br />
+        The kart turns sharply, but arrive too fast and it slides wide. Brake in a straight line, turn in, back on the throttle. Beat the gold ghost!<br />
         Track limits: go fully past the white line and the lap is deleted.
     </div>
 
@@ -97,6 +102,8 @@
             else
             {
                 <h2>Finish! @DailyChallenge.FormatTime(race.LastFrames)</h2>
+                int lapMedal = race.Medals.MedalFor(race.LastFrames);
+                if (lapMedal > 0) { <div class="medal-won">@MedalIcons[lapMedal] @MedalNames[lapMedal] medal!</div> }
             }
             <div>
                 @if (race.LastWasPersonalBest) { <span class="faster">New personal best!</span> }
@@ -123,7 +130,11 @@
             {
                 <div class="small">Ideal lap (your best sectors together): <b>@DailyChallenge.FormatTime(race.IdealFrames)</b>, @DailyChallenge.FramesToSeconds(race.BestFrames - race.IdealFrames).ToString("0.000") s still on the table.</div>
             }
-            @if (race.FriendGhost.HasLap && race.BestFrames > 0)
+            @if (race.BestFrames > 0 && NextMedalText() is { } next)
+            {
+                <div class="small"><b>@next</b></div>
+            }
+            @if (race.FriendGhost.HasLap && race.BestFrames > 0 && !race.RivalIsGold)
             {
                 <div class="small">@race.FriendGhost.Label: @DailyChallenge.FormatTime(race.FriendGhost.Frames) (you @Gap(DailyChallenge.FramesToSeconds(race.BestFrames - race.FriendGhost.Frames)))</div>
             }

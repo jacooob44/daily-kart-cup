@@ -142,7 +142,7 @@ public partial class GameScreen : IAsyncDisposable
         o[0] = position.X; o[1] = position.Z; o[2] = yaw;              // kart
         o[3] = race.Kart.SpeedKmh;
         o[4] = motion.Steer;                                             // steering wheel -1..1 (front wheels, body roll)
-        o[5] = motion.AtGripLimit ? 1 : 0;                               // tyres at the limit (understeer): squeal smoke
+        o[5] = motion.AtGripLimit ? 1 : 0;                               // tyres at the limit (sliding wide): squeal smoke
         o[6] = race.Kart.LastImpactSpeed;
         o[7] = showPb ? 1 : 0; o[8] = px; o[9] = pz; o[10] = pyaw;      // personal best ghost
         o[11] = showFriend ? 1 : 0; o[12] = fx; o[13] = fz; o[14] = fyaw; // friend ghost
@@ -201,7 +201,7 @@ public partial class GameScreen : IAsyncDisposable
 
         var ghost = await Online.FetchGhostAsync(pick.RunId);
         if (ghost != null && ghost.Ghost.Length > 0)
-            race.FriendGhost.SetLap(GhostCodec.FromBase64(ghost.Ghost), ghost.PlayerName, ghost.Frames);
+            race.SetRival(GhostCodec.FromBase64(ghost.Ghost), ghost.PlayerName, ghost.Frames);
     }
 
     // ---------- Buttons ----------
@@ -275,6 +275,19 @@ public partial class GameScreen : IAsyncDisposable
     // ---------- HUD helpers ----------
 
     static string Stars(int n) => new string('★', n) + new string('☆', 5 - n);
+
+    static readonly string[] MedalNames = ["", "Bronze", "Silver", "Gold"];
+    static readonly string[] MedalIcons = ["", "🥉", "🥈", "🥇"];
+
+    /// <summary>The next medal to aim for, and how far away it is, e.g. "Gold: 0.412 s to go".</summary>
+    string? NextMedalText()
+    {
+        int medal = race.Medals.MedalFor(race.BestFrames);
+        if (medal == 3) return null;
+        int target = medal switch { 2 => race.Medals.GoldFrames, 1 => race.Medals.SilverFrames, _ => race.Medals.BronzeFrames };
+        return $"{MedalIcons[medal + 1]} {MedalNames[medal + 1]} is {DailyChallenge.FormatTime(target)}: " +
+               $"{DailyChallenge.FramesToSeconds(race.BestFrames - target):0.000} s to go";
+    }
 
     string Timer => DailyChallenge.FormatTime(race.State == RaceState.Finished ? race.LastFrames : race.Frame);
 

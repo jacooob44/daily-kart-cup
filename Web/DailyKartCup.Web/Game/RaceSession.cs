@@ -91,6 +91,12 @@ public sealed class RaceSession
     public GhostPlayback PersonalBestGhost { get; }
     public GhostPlayback FriendGhost { get; }
 
+    /// <summary>Bronze, silver and gold times for today, set by a robot driving the real physics.</summary>
+    public Medals Medals { get; }
+
+    /// <summary>True while the rival ghost is the gold robot (nobody to race yet).</summary>
+    public bool RivalIsGold { get; private set; }
+
     /// <summary>Pose before the latest step, so the picture can be smoothed between steps.</summary>
     public Vec2 PreviousPosition { get; private set; }
     public float PreviousYaw { get; private set; }
@@ -107,6 +113,8 @@ public sealed class RaceSession
         progress = new LapProgress(daily.Track);
         PersonalBestGhost = new GhostPlayback("Your best", daily.Track);
         FriendGhost = new GhostPlayback("Rival", daily.Track);
+        Medals = new Medals(daily.Track, daily.Kart);
+        UseGoldAsRival();
         SectorFrames = new int[CheckpointCount];
         SectorRatings = new SectorRating[CheckpointCount];
         ShowGhosts = store.ShowGhosts;
@@ -155,6 +163,19 @@ public sealed class RaceSession
         PreviousPosition = Kart.Position;
         PreviousYaw = Kart.Motion.Yaw;
         BeginCountdown(RestartCountdownSteps);
+    }
+
+    /// <summary>Race the gold robot until a real player's ghost turns up.</summary>
+    public void UseGoldAsRival()
+    {
+        FriendGhost.SetLap(Medals.GoldLap, "Gold", Medals.GoldFrames);
+        RivalIsGold = true;
+    }
+
+    public void SetRival(List<GhostSample> lap, string name, int frames)
+    {
+        FriendGhost.SetLap(lap, name, frames);
+        RivalIsGold = false;
     }
 
     public void ToggleGhosts()

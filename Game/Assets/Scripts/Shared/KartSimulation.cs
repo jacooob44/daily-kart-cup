@@ -38,7 +38,7 @@ namespace DailyKartCup.Kart
         /// </summary>
         public float Steer;
 
-        /// <summary>True while the player asks for more turn than the tyres can give (they scrub).</summary>
+        /// <summary>True while the tyres are at their limit and the kart is sliding wide.</summary>
         public bool AtGripLimit;
     }
 
@@ -51,32 +51,35 @@ namespace DailyKartCup.Kart
     public sealed class KartTuning
     {
         // Speed
-        public float MaxSpeed = 32f;          // m/s (about 115 km/h)
+        public float MaxSpeed = 30f;          // m/s (about 108 km/h)
         public float MaxReverseSpeed = 6f;    // m/s
         public float Acceleration = 16f;      // m/s gained per second from a standstill...
-        public float TopEndAcceleration = 0.15f; // ...fading to this share of it near top speed
-        public float BrakeDeceleration = 20f; // m/s lost per second when braking in a straight line
+        public float TopEndAcceleration = 0.2f; // ...fading to this share of it near top speed
+        public float BrakeDeceleration = 22f; // m/s lost per second when braking in a straight line
         public float CoastDeceleration = 5f;  // m/s lost per second with no throttle (engine braking)
 
-        // Steering
-        public float TurnSpeed = 135f;        // degrees per second at full lock, at low speed
-        public float CornerGrip = 17f;        // most sideways acceleration (m/s²) the tyres can take: this decides how fast a corner can be taken
+        // Steering: the nose always answers quickly, whatever the speed.
+        public float TurnSpeed = 140f;        // degrees per second at full lock, at low speed
+        public float HighSpeedTurn = 0.5f;    // share of TurnSpeed left at top speed (1 = no reduction)
         public float FullSteerSpeed = 6f;     // below this speed, steering is reduced
-        public float SteerResponse = 900f;    // how fast turning ramps up/down (deg/s per s)
-        public float SteerRate = 6f;          // how fast the wheel turns towards the key (full lock in 1/6 s)
-        public float SteerReturnRate = 9f;    // how fast it centres again when you let go
+        public float SteerResponse = 1000f;   // how fast turning ramps up/down (deg/s per s)
+        public float SteerRate = 7f;          // how fast the wheel turns towards the key (full lock in 1/7 s)
+        public float SteerReturnRate = 10f;   // how fast it centres again when you let go
 
-        // Tyres
-        public float Grip = 40f;              // how quickly a sideways slide is caught (per second)
-        public float CornerSpeedKeep = 0.6f;  // share of speed kept per second when fully sideways (1 = no loss)
+        // Tyres: where the kart actually goes.
+        /// <summary>
+        /// Most sideways acceleration (m/s²) the tyres can give. Corner faster than
+        /// √(CornerGrip × radius) and the kart still points into the corner, but slides
+        /// wide. That is the skill: arrive at the right speed.
+        /// </summary>
+        public float CornerGrip = 18f;
+        public float Grip = 40f;              // how quickly a small slide is caught (per second)
+        public float CornerSpeedKeep = 0.4f;  // share of speed kept per second when fully sideways (1 = no loss)
         /// <summary>
         /// Share of cornering grip left while braking hard. Tyres can either brake or turn,
-        /// not both at full strength (the "friction circle"). So brake in a straight line,
-        /// then turn in, like in F1.
+        /// not both at full strength (the "friction circle"): brake in a straight line.
         /// </summary>
-        public float BrakingCornerGrip = 0.55f;
-        /// <summary>m/s² of speed scrubbed off when you steer harder than the tyres allow (understeer).</summary>
-        public float UndersteerScrub = 10f;
+        public float BrakingCornerGrip = 0.6f;
     }
 
     /// <summary>
@@ -85,9 +88,11 @@ namespace DailyKartCup.Kart
     ///  - the same file is shared with the ASP.NET Core server.
     /// Given the same inputs and the same dt, Step always returns the same result.
     ///
-    /// The model is grip racing, F1 style: no drifting, no boosts. Lap time comes from
-    /// braking at the right point, turning in at the right speed and getting on the
-    /// throttle early on the way out.
+    /// Two separate things happen each step:
+    ///  1. Steering turns the kart's nose. This is quick at any speed, so the kart feels sharp.
+    ///  2. The tyres pull the kart's movement round to follow its nose, but only up to
+    ///     CornerGrip. Ask for more and the kart slides wide and scrubs speed.
+    /// So turning in is easy; carrying the right speed through the corner is the skill.
     /// </summary>
     public static class KartSimulation
     {
@@ -101,8 +106,8 @@ namespace DailyKartCup.Kart
 
             m = UpdateSpeed(m, throttle, braking, t, dt);
             m = UpdateWheel(m, steer, t, dt);
-            m = UpdateSteering(m, braking ? Math.Abs(throttle) : 0f, t, dt);
-            m = ApplyGrip(m, t, dt);
+            m = UpdateSteering(m, t, dt);
+            m = ApplyGrip(m, braking ? Math.Abs(throttle) : 0f, t, dt);
             return m;
         }
 
@@ -154,33 +159,28 @@ namespace DailyKartCup.Kart
             return m;
         }
 
-        static KartMotion UpdateSteering(KartMotion m, float brake, KartTuning t, float dt)
+        /// <summary>How fast the nose can turn (degrees per second) at full lock at this speed.</summary>
+        public static float TurnRateAt(float speed, KartTuning t)
+        {
+            float lowSpeed = Clamp(speed / t.FullSteerSpeed, 0f, 1f);
+            float ratio = Clamp(speed / t.MaxSpeed, 0f, 1f);
+            return t.TurnSpeed * lowSpeed * Lerp(1f, t.HighSpeedTurn, ratio);
+        }
+
+        static KartMotion UpdateSteering(KartMotion m, KartTuning t, float dt)
         {
             float speed = Math.Abs(m.ForwardSpeed);
-
-            // What the player asks for, and what the tyres can give.
-            float lowSpeed = Clamp(speed / t.FullSteerSpeed, 0f, 1f);
-            float asked = m.Steer * t.TurnSpeed * lowSpeed;
-            float grip = t.CornerGrip * Lerp(1f, t.BrakingCornerGrip, brake);
-            float limit = TurnFactor(speed, grip, t) * t.TurnSpeed;
-            float allowed = Clamp(asked, -limit, limit);
-
-            // Asking for more than the tyres can give: the front washes wide and scrubs speed.
-            float excess = Math.Abs(asked) > 1e-3f ? 1f - Math.Abs(allowed) / Math.Abs(asked) : 0f;
-            m.AtGripLimit = excess > 0.15f && speed > t.FullSteerSpeed;
-            if (m.AtGripLimit && m.ForwardSpeed > 0f)
-                m.ForwardSpeed = Math.Max(0f, m.ForwardSpeed - t.UndersteerScrub * excess * dt);
-
             // When reversing, steering flips, just like a real car.
             float direction = m.ForwardSpeed >= 0f ? 1f : -1f;
-            m.YawRate = MoveTowards(m.YawRate, allowed * direction, t.SteerResponse * dt);
+            float target = m.Steer * TurnRateAt(speed, t) * direction;
+            m.YawRate = MoveTowards(m.YawRate, target, t.SteerResponse * dt);
 
             float deltaYaw = m.YawRate * dt;
             m.Yaw = (m.Yaw + deltaYaw) % 360f;
 
-            // The kart turned, but its momentum didn't. Re-express the old velocity
-            // in the kart's new forward/right directions. Any part that now points
-            // sideways becomes slide, which grip then cancels out.
+            // The kart turned, but its momentum didn't. Re-express the old velocity in the
+            // kart's new forward/right directions. Any part that now points sideways is a
+            // slide, which the tyres then try to catch (ApplyGrip).
             double radians = deltaYaw * Math.PI / 180.0;
             float cos = (float)Math.Cos(radians);
             float sin = (float)Math.Sin(radians);
@@ -192,52 +192,40 @@ namespace DailyKartCup.Kart
         }
 
         /// <summary>
-        /// How much of TurnSpeed is available at this speed:
-        ///  - a standing kart can't turn, so it ramps up to FullSteerSpeed,
-        ///  - at speed the tyres are the limit. Going round a corner of radius r at speed v
-        ///    needs a sideways acceleration of v²/r (= v × turn rate). The tyres can give at
-        ///    most CornerGrip, so the fastest you can turn is CornerGrip / v.
-        /// Double the speed and you can only turn half as sharply. So a hairpin needs hard
-        /// braking, a medium corner a lift, and a sweeper is flat out.
-        /// </summary>
-        public static float TurnFactor(float speed, KartTuning t) => TurnFactor(speed, t.CornerGrip, t);
-
-        static float TurnFactor(float speed, float grip, KartTuning t)
-        {
-            float lowSpeed = Clamp(speed / t.FullSteerSpeed, 0f, 1f);
-            float maxTurnRate = t.TurnSpeed * (float)Math.PI / 180f;    // rad/s
-            float gripTurnRate = grip / Math.Max(speed, 0.1f);           // rad/s
-            return lowSpeed * Math.Min(1f, gripTurnRate / maxTurnRate);
-        }
-
-        /// <summary>
         /// Roughly the fastest speed (m/s) at which this kart can follow a corner of the
-        /// given radius. Used to check tracks have fast and slow parts.
+        /// given radius: the tyres must hold v²/r, and the nose must turn fast enough.
+        /// Used to judge tracks and by the robot driver.
         /// </summary>
         public static float MaxCornerSpeed(float radius, KartTuning t)
         {
-            // Find v where turning radius v / turnRate(v) equals the corner radius.
             float lo = 0f, hi = t.MaxSpeed;
             for (int i = 0; i < 30; i++)
             {
                 float v = (lo + hi) * 0.5f;
-                float turnRate = t.TurnSpeed * TurnFactor(v, t) * (float)Math.PI / 180f;
-                if (turnRate > 1e-4f && v / turnRate <= radius) lo = v;
+                float turnRate = TurnRateAt(v, t) * (float)Math.PI / 180f;
+                bool gripOk = v * v / radius <= t.CornerGrip;
+                bool turnOk = turnRate > 1e-4f && v / turnRate <= radius;
+                if (gripOk && turnOk) lo = v;
                 else hi = v;
             }
             return lo;
         }
 
-        static KartMotion ApplyGrip(KartMotion m, KartTuning t, float dt)
+        static KartMotion ApplyGrip(KartMotion m, float brake, KartTuning t, float dt)
         {
             float speedBefore = (float)Math.Sqrt(m.ForwardSpeed * m.ForwardSpeed + m.LateralSpeed * m.LateralSpeed);
 
-            // Each second, grip removes a share of the slide (exponential decay).
-            m.LateralSpeed *= (float)Math.Exp(-t.Grip * dt);
+            // The tyres catch a small slide almost at once (exponential decay), but can never
+            // push sideways harder than their grip. Braking hard leaves less grip for that.
+            float grip = t.CornerGrip * Lerp(1f, t.BrakingCornerGrip, brake);
+            float wanted = Math.Abs(m.LateralSpeed) * (1f - (float)Math.Exp(-t.Grip * dt));
+            float possible = grip * dt;
+            float caught = Math.Min(wanted, possible);
+            m.AtGripLimit = wanted > possible * 1.05f && speedBefore > t.FullSteerSpeed;
+            m.LateralSpeed -= Math.Sign(m.LateralSpeed) * caught;
 
-            // Grip *redirects* the slide towards the nose instead of just deleting it, so
-            // corners don't kill your speed. CornerSpeedKeep < 1 still costs a little,
-            // more the more sideways you are.
+            // The caught slide is turned back into forward speed (so cornering doesn't stop
+            // you dead), but sliding costs speed: more the more sideways you are.
             float slideShare = speedBefore > 0.01f ? Math.Abs(m.LateralSpeed) / speedBefore : 0f;
             float lateralSq = m.LateralSpeed * m.LateralSpeed;
             float keptSpeed = speedBefore * (1f - (1f - t.CornerSpeedKeep) * slideShare * dt);
