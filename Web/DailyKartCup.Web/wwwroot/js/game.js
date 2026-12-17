@@ -5,6 +5,7 @@
 // and ghosts are. This file turns that into pictures. The other files in this folder:
 //   input.js    keyboard, gamepad, touch buttons
 //   world.js    sky, grass, track, barriers, start line, grandstand, trees
+//   trackside.js advert boards, braking boards, chevrons, marshal posts, pits, bushes
 //   kart.js     kart models
 //   effects.js  smoke, dust, sparks, skid marks
 //   minimap.js  the map in the corner
@@ -19,6 +20,7 @@ import { readControls, startInput, stopInput } from './input.js';
 import { setUpMinimap, drawMinimap } from './minimap.js';
 import { buildSky, buildGround, buildTrack, buildStart, buildGrandstand, buildTrees, trackFrames, blobTexture, SKY, SUN_DIRECTION } from './world.js';
 import { makeKart, REAR_WHEELS } from './kart.js';
+import { buildTrackside, buildBushes, buildPits } from './trackside.js';
 import { Particles, SkidMarks } from './effects.js';
 import { softDot } from './geometry.js';
 
@@ -243,6 +245,10 @@ function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
     camera.position.copy(cam.pos);
     camera.position.x += (Math.random() - 0.5) * cam.shake;
     camera.position.y += (Math.random() - 0.5) * cam.shake;
+    // A faint buzz at speed, like the camera is bolted to a kart: a few millimetres, fast.
+    cam.time = (cam.time || 0) + dt;
+    const buzz = 0.012 * pace * pace;
+    camera.position.y += Math.sin(cam.time * 61) * buzz + Math.sin(cam.time * 37) * buzz * 0.6;
     camera.lookAt(target.x, 1.0, target.z);
 
     // Widen the view a little with speed: things at the edges rush past faster.
@@ -252,7 +258,23 @@ function updateCamera(x, z, yaw, speedKmh, topKmh, impact, snap, dt) {
         camera.fov = cam.fov;
         camera.updateProjectionMatrix();
     }
-    drawSpeedLines(Math.max(0, (pace - 0.85) / 0.15) * 0.4, dt);
+    drawSpeedLines(Math.max(0, (pace - 0.7) / 0.3) * 0.5, dt);
+    setVignette(0.25 + 0.75 * Math.max(0, (pace - 0.4) / 0.6));
+}
+
+// ---------- Vignette ----------
+// Darker screen edges that close in a little with speed: draws the eye to the road ahead.
+// It is a CSS gradient on its own layer, so changing its opacity costs (almost) nothing.
+let vignetteEl = null, vignetteValue = -1;
+function setVignette(v) {
+    if (!vignetteEl?.isConnected) {
+        vignetteEl = document.getElementById('vignette');
+        vignetteValue = -1;
+        if (!vignetteEl) return;
+    }
+    if (Math.abs(v - vignetteValue) < 0.02) return;
+    vignetteValue = v;
+    vignetteEl.style.opacity = v.toFixed(2);
 }
 
 // ---------- Speed lines ----------
@@ -415,8 +437,10 @@ export async function start(dotnetRef, track) {
     scene.fog = new THREE.Fog(SKY.horizon, 90, 400);
     camera = new THREE.PerspectiveCamera(62, 1, 0.1, 450); // nothing past the fog is drawn
 
-    scene.add(new THREE.HemisphereLight(0xd6eaff, 0x5d7a3c, 1.25));
-    sun = new THREE.DirectionalLight(0xfff0d6, 2.7);
+    // Less fill light and a stronger, warmer sun than before: more contrast between the lit
+    // and shaded sides of things, so shapes read better (barriers, boards, the kart).
+    scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4f6e34, 1.0));
+    sun = new THREE.DirectionalLight(0xffe9c8, 3.1);
     sun.castShadow = true;
     sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     sun.shadow.bias = -0.0004;
@@ -431,7 +455,10 @@ export async function start(dotnetRef, track) {
     buildTrack(scene, track, frames, anisotropy);
     startLights = buildStart(scene, track, frames);
     const stand = buildGrandstand(scene, track, frames);
-    buildTrees(scene, track.trees, stand);
+    const pits = buildPits(scene, track, frames, stand?.side);
+    buildTrackside(scene, track, frames, [stand, pits], anisotropy);
+    buildBushes(scene, track, frames, [stand, pits]);
+    buildTrees(scene, track.trees, stand, pits);
     // Static objects never move, so work out their position matrices once instead of every frame.
     scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
     sun.matrixAutoUpdate = sun.target.matrixAutoUpdate = true;

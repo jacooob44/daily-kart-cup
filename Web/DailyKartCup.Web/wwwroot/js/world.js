@@ -159,8 +159,26 @@ export function buildGround(scene, points, anisotropy) {
         }
         ctx.globalAlpha = 1;
     }, { repeat: size / 16, anisotropy });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({
-        map: grass,
+    // The stripes repeat every 16 m, which you'd notice from far away. So the ground is a grid
+    // of 96 x 96 squares and every corner gets its own brightness and tint from a slow "noise"
+    // (a few sine waves added up): lush patches, dry patches, no visible repeat. Only ~18k
+    // triangles, drawn in one call, and the colours are worked out once.
+    const plane = new THREE.PlaneGeometry(size, size, 96, 96);
+    const pos = plane.getAttribute('position');
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i);
+        const n = 0.45 * Math.sin(x * 0.011 + y * 0.007) + 0.3 * Math.sin(x * 0.023 - y * 0.031 + 1.3)
+            + 0.25 * Math.sin(x * 0.061 + y * 0.047 + 4.1);            // -1 .. 1
+        const dry = Math.max(0, Math.sin(x * 0.017 - y * 0.013 + 2.2)) ** 3; // a few sunburnt patches
+        const k = 0.94 + 0.1 * n;
+        colors[i * 3] = k * (1 + 0.22 * dry);
+        colors[i * 3 + 1] = k * (1 + 0.04 * dry);
+        colors[i * 3 + 2] = k * (1 - 0.25 * dry);
+    }
+    plane.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const ground = new THREE.Mesh(plane, new THREE.MeshLambertMaterial({
+        map: grass, vertexColors: true,
         // Nudge the grass a little further away in the depth buffer, so the road (2 cm above it)
         // always wins, even on devices with a less precise depth buffer.
         polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4,
@@ -354,6 +372,15 @@ export function buildGrandstand(scene, track, frames) {
             parts.push({ geo: new THREE.BoxGeometry(0.3, 7, 0.3), color: 0x8a919b, pos: [x, 3.5, 0.6] });
         }
         parts.push({ geo: new THREE.BoxGeometry(length + 1, 0.3, backZ + 0.6), color: 0xd92626, pos: [0, 7.1, backZ / 2], rot: [-0.08, 0, 0] });
+        // Flags along the back of the roof: they catch the eye as you blast down the straight.
+        const flagColors = [0xe8412c, 0xffd23f, 0x2b6fd6, 0x2fa84f, 0xf4f4f4];
+        for (let i = 0; i < 7; i++) {
+            const x = -length / 2 + 1 + i * (length - 2) / 6;
+            parts.push({ geo: new THREE.CylinderGeometry(0.05, 0.05, 3, 5), color: 0xdddddd, pos: [x, 8.7, backZ] });
+            parts.push({ geo: new THREE.BoxGeometry(1.1, 0.7, 0.04), color: flagColors[i % flagColors.length], pos: [x + 0.6, 9.8, backZ], rot: [0, 0.25, 0] });
+        }
+        // Sponsor stripe along the front of the roof.
+        parts.push({ geo: new THREE.BoxGeometry(length + 1, 0.45, 0.1), color: 0xffd23f, pos: [0, 6.95, -0.25] });
         const stand = new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
         stand.castShadow = stand.receiveShadow = true;
 
@@ -381,7 +408,7 @@ export function buildGrandstand(scene, track, frames) {
         group.rotation.y = Math.atan2(ax, -az);     // three: local +z -> (sin, cos) of rotation
         scene.add(group);
         const cx = f.x + f.rx * side * (d0 + depth / 2), cz = f.z + f.rz * side * (d0 + depth / 2);
-        return { x: cx, z: cz, radius: Math.hypot(length / 2, depth / 2) + 2 };
+        return { x: cx, z: cz, radius: Math.hypot(length / 2, depth / 2) + 2, side };
     }
     return null;
 }
@@ -393,7 +420,7 @@ export function buildGrandstand(scene, track, frames) {
  * position, size and tint. The trees are grouped into 120 m squares so that trees out of view
  * (and out of the shadow area) are skipped as a group.
  */
-export function buildTrees(scene, trees, keepOut) {
+export function buildTrees(scene, trees, ...keepOut) {
     const trunk = 0x7a4f31;
     const pine = mergeParts([
         { geo: new THREE.CylinderGeometry(0.2, 0.3, 2.4, 6), color: trunk, pos: [0, 1.2, 0] },
@@ -412,7 +439,7 @@ export function buildTrees(scene, trees, keepOut) {
     const count = trees.length / 4;
     for (let i = 0; i < count; i++) {
         const x = trees[i * 4], z = trees[i * 4 + 1], size = trees[i * 4 + 2], variant = trees[i * 4 + 3];
-        if (keepOut && Math.hypot(x - keepOut.x, z - keepOut.z) < keepOut.radius) continue;
+        if (keepOut.some(a => a && Math.hypot(x - a.x, z - a.z) < a.radius)) continue;
         const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)},${variant}`;
         if (!cells.has(key)) cells.set(key, []);
         cells.get(key).push([x, z, size, variant]);

@@ -12,42 +12,85 @@ const DARK = 0x1c1c1e, METAL = 0x9aa0a8, TYRE = 0x161616;
 function bodyParts(color, suit) {
     const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
     const cyl = (rt, rb, h, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
+    const WHITE = 0xf4f4f4, SEAT = 0x26272b;
+    // A wedge: a 4-sided cylinder turned on its side, for sloped fairings.
+    const wedge = (w, h, d) => new THREE.CylinderGeometry(0.0001, 1, 1, 4, 1).rotateY(Math.PI / 4).scale(w / Math.SQRT2, h, d / Math.SQRT2);
     return [
-        { geo: box(1.05, 0.08, 2.0), color: DARK, pos: [0, 0.2, 0.05] },                     // floor tray
-        { geo: box(0.08, 0.08, 1.9), color: METAL, pos: [-0.5, 0.22, 0.05] },                // frame rails
-        { geo: box(0.08, 0.08, 1.9), color: METAL, pos: [0.5, 0.22, 0.05] },
-        { geo: box(1.0, 0.32, 0.62), color, pos: [0, 0.4, -0.95], rot: [0.25, 0, 0] },      // nose fairing
-        { geo: box(0.52, 0.34, 0.06), color: 0xf4f4f4, pos: [0, 0.5, -1.22], rot: [0.35, 0, 0] }, // number plate
-        { geo: box(1.5, 0.1, 0.18), color: DARK, pos: [0, 0.3, -1.3] },                      // front bumper
-        { geo: box(0.26, 0.3, 0.95), color, pos: [-0.66, 0.36, 0.05], rot: [0, 0, 0.12] },   // side pods
-        { geo: box(0.26, 0.3, 0.95), color, pos: [0.66, 0.36, 0.05], rot: [0, 0, -0.12] },
-        { geo: box(1.55, 0.14, 0.22), color: DARK, pos: [0, 0.32, 1.2] },                    // rear bumper
-        { geo: box(0.62, 0.55, 0.5), color: 0x2b2b2e, pos: [0, 0.55, 0.4], rot: [-0.25, 0, 0] }, // seat
-        { geo: box(0.42, 0.38, 0.5), color: 0x5b5f66, pos: [0.42, 0.48, 0.78] },             // engine
-        { geo: cyl(0.07, 0.07, 0.5), color: METAL, pos: [0.5, 0.55, 1.08], rot: [Math.PI / 2, 0, 0] }, // exhaust
-        { geo: cyl(0.03, 0.03, 0.55), color: METAL, pos: [0, 0.6, -0.45], rot: [-0.9, 0, 0] },  // steering column
-        { geo: new THREE.TorusGeometry(0.17, 0.035, 6, 14), color: DARK, pos: [0, 0.8, -0.28], rot: [-0.6, 0, 0] }, // steering wheel
-        // Driver
-        { geo: box(0.5, 0.5, 0.36), color: suit, pos: [0, 0.88, 0.25], rot: [-0.3, 0, 0] },   // body
+        // Chassis
+        { geo: box(1.05, 0.08, 2.0), color: DARK, pos: [0, 0.2, 0.05] },                       // floor tray
+        { geo: box(0.07, 0.07, 1.9), color: METAL, pos: [-0.5, 0.22, 0.05] },                   // frame rails
+        { geo: box(0.07, 0.07, 1.9), color: METAL, pos: [0.5, 0.22, 0.05] },
+        { geo: cyl(0.045, 0.045, 1.5, 8), color: METAL, pos: [0, 0.3, 0.78], rot: [0, 0, Math.PI / 2] }, // rear axle
+        { geo: cyl(0.16, 0.16, 0.03, 14), color: 0xb8bcc4, pos: [-0.28, 0.3, 0.78], rot: [0, 0, Math.PI / 2] }, // brake disc
+        { geo: cyl(0.035, 0.035, 1.2, 6), color: METAL, pos: [0, 0.27, -0.78], rot: [0, 0, Math.PI / 2] }, // front axle beam
+        // Nose: a sloped fairing with a lower lip and a white number panel.
+        { geo: box(1.05, 0.26, 0.55), color, pos: [0, 0.36, -1.02], rot: [0.32, 0, 0] },
+        { geo: box(1.3, 0.12, 0.3), color, pos: [0, 0.24, -1.32] },
+        { geo: box(0.56, 0.36, 0.05), color: WHITE, pos: [0, 0.48, -1.22], rot: [0.42, 0, 0] },
+        { geo: cyl(0.12, 0.12, 0.02, 14), color: 0x161616, pos: [0, 0.49, -1.235], rot: [0.42 + Math.PI / 2, 0, 0] }, // number dot
+        { geo: box(0.14, 0.12, 0.44), color: WHITE, pos: [-0.38, 0.47, -0.98], rot: [0.32, 0, 0] }, // racing stripes
+        { geo: box(0.14, 0.12, 0.44), color: WHITE, pos: [0.38, 0.47, -0.98], rot: [0.32, 0, 0] },
+        // Side pods: body colour with a white panel on the outside.
+        { geo: box(0.28, 0.3, 1.0), color, pos: [-0.66, 0.36, 0.05], rot: [0, 0, 0.12] },
+        { geo: box(0.28, 0.3, 1.0), color, pos: [0.66, 0.36, 0.05], rot: [0, 0, -0.12] },
+        { geo: box(0.03, 0.18, 0.55), color: WHITE, pos: [-0.815, 0.38, 0.05], rot: [0, 0, 0.12] },
+        { geo: box(0.03, 0.18, 0.55), color: WHITE, pos: [0.815, 0.38, 0.05], rot: [0, 0, -0.12] },
+        // Rear bumper: what you look at all race, so it gets colour, a white stripe and a black tray.
+        { geo: box(1.62, 0.2, 0.26), color, pos: [0, 0.34, 1.22] },
+        { geo: box(1.64, 0.05, 0.27), color: WHITE, pos: [0, 0.4, 1.22] },
+        { geo: box(1.5, 0.08, 0.3), color: DARK, pos: [0, 0.22, 1.2] },
+        { geo: box(0.36, 0.22, 0.04), color: WHITE, pos: [0, 0.47, 1.36] },                     // rear number plate
+        { geo: cyl(0.075, 0.075, 0.02, 12), color: 0x161616, pos: [0, 0.47, 1.381], rot: [Math.PI / 2, 0, 0] },
+        // Seat (a tub) and the engine on the right, with an air box and exhaust.
+        { geo: box(0.6, 0.36, 0.1), color: SEAT, pos: [0, 0.52, 0.62], rot: [-0.25, 0, 0] },
+        { geo: box(0.6, 0.12, 0.45), color: SEAT, pos: [0, 0.36, 0.4] },
+        { geo: box(0.36, 0.34, 0.46), color: 0x9da3ab, pos: [0.46, 0.45, 0.8] },                // engine block
+        { geo: box(0.38, 0.06, 0.48), color: 0x6c727a, pos: [0.46, 0.64, 0.8] },                // cylinder head fins
+        { geo: cyl(0.12, 0.12, 0.3, 12), color: 0xff8a1f, pos: [0.47, 0.78, 0.62], rot: [Math.PI / 2, 0, 0] }, // air box
+        { geo: cyl(0.065, 0.065, 0.55), color: 0xc9ccd1, pos: [0.62, 0.48, 1.05], rot: [Math.PI / 2, 0, 0] }, // exhaust
+        { geo: cyl(0.04, 0.065, 0.1), color: 0x222222, pos: [0.62, 0.48, 1.34], rot: [Math.PI / 2, 0, 0] },
+        { geo: box(0.08, 0.2, 0.5), color: 0x1a1a1a, pos: [0.3, 0.32, 0.92] },                  // chain guard
+        // Radiator on the left, standing up next to the seat.
+        { geo: box(0.08, 0.3, 0.34), color: 0x8fa3b8, pos: [-0.5, 0.52, 0.62] },
+        { geo: box(0.09, 0.32, 0.04), color: 0x2a2d33, pos: [-0.5, 0.52, 0.45] },
+        { geo: box(0.09, 0.32, 0.04), color: 0x2a2d33, pos: [-0.5, 0.52, 0.79] },
+        // Steering
+        { geo: cyl(0.03, 0.03, 0.55), color: METAL, pos: [0, 0.6, -0.45], rot: [-0.9, 0, 0] },
+        { geo: new THREE.TorusGeometry(0.17, 0.035, 6, 14), color: DARK, pos: [0, 0.8, -0.28], rot: [-0.6, 0, 0] },
+        // Driver: suit with a white stripe down the back, gloves, neck brace, helmet.
+        { geo: box(0.5, 0.52, 0.36), color: suit, pos: [0, 0.88, 0.27], rot: [-0.3, 0, 0] },
+        { geo: box(0.1, 0.5, 0.02), color: WHITE, pos: [0, 0.88, 0.46], rot: [-0.3, 0, 0] },
+        { geo: box(0.34, 0.12, 0.34), color: suit, pos: [-0.14, 0.52, -0.1] },                   // legs
         { geo: box(0.13, 0.13, 0.5), color: suit, pos: [-0.24, 0.9, -0.05], rot: [0.5, 0.25, 0] }, // arms
         { geo: box(0.13, 0.13, 0.5), color: suit, pos: [0.24, 0.9, -0.05], rot: [0.5, -0.25, 0] },
-        { geo: new THREE.SphereGeometry(0.26, 14, 10), color, pos: [0, 1.28, 0.15] },        // helmet
-        { geo: new THREE.SphereGeometry(0.262, 14, 10, -0.7, 1.4, 1.1, 0.6), color: 0x101418, pos: [0, 1.28, 0.15], rot: [0, Math.PI, 0] }, // visor
-        { geo: box(0.06, 0.05, 0.5), color: 0xf4f4f4, pos: [0, 1.53, 0.15] },               // helmet stripe
+        { geo: box(0.12, 0.1, 0.12), color: WHITE, pos: [-0.15, 0.81, -0.26] },                  // gloves
+        { geo: box(0.12, 0.1, 0.12), color: WHITE, pos: [0.15, 0.81, -0.26] },
+        { geo: cyl(0.2, 0.22, 0.12, 12), color: 0x222222, pos: [0, 1.12, 0.18] },               // neck brace
+        { geo: new THREE.SphereGeometry(0.26, 16, 12), color: WHITE, pos: [0, 1.3, 0.15] },        // helmet
+        { geo: new THREE.SphereGeometry(0.263, 16, 12, 0, Math.PI * 2, 0, 0.75), color, pos: [0, 1.3, 0.15] }, // helmet top in kart colour
+        { geo: new THREE.SphereGeometry(0.265, 14, 10, -0.7, 1.4, 1.1, 0.6), color: 0x101418, pos: [0, 1.3, 0.15], rot: [0, Math.PI, 0] }, // visor
+        { geo: box(0.07, 0.04, 0.52), color: WHITE, pos: [0, 1.56, 0.15] },                     // helmet stripe
+        { geo: wedge(0.3, 0.06, 0.12), color, pos: [0, 1.38, 0.43], rot: [Math.PI / 2 - 0.3, 0, 0] }, // little spoiler on the helmet
     ];
 }
 
 function wheelGeometry(width, radius) {
-    const tyre = new THREE.CylinderGeometry(radius, radius, width, 16);
-    const rim = new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10);
-    const hub = new THREE.CylinderGeometry(radius * 0.18, radius * 0.18, width + 0.05, 6);
-    // A light stripe on the tyre side makes the spinning visible.
-    const mark = new THREE.BoxGeometry(width + 0.01, radius * 0.25, 0.06);
+    const tyre = new THREE.CylinderGeometry(radius, radius, width, 20);
+    // A slightly wider, slightly smaller disc rounds off the tyre's shoulders.
+    const shoulder = new THREE.CylinderGeometry(radius * 0.93, radius * 0.93, width + 0.04, 20);
+    const rim = new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.05, 12);
+    const hub = new THREE.CylinderGeometry(radius * 0.18, radius * 0.18, width + 0.08, 6);
+    // A coloured ring on the sidewall, and a light stripe that makes the spinning visible.
+    const ring = new THREE.TorusGeometry(radius * 0.76, 0.012, 4, 24);
+    const mark = new THREE.BoxGeometry(width + 0.05, radius * 0.22, 0.06);
     return mergeParts([
         { geo: tyre, color: TYRE, rot: [0, 0, Math.PI / 2] },
-        { geo: rim, color: METAL, rot: [0, 0, Math.PI / 2] },
+        { geo: shoulder, color: 0x202020, rot: [0, 0, Math.PI / 2] },
+        { geo: rim, color: 0xd0d4da, rot: [0, 0, Math.PI / 2] },
         { geo: hub, color: 0x444444, rot: [0, 0, Math.PI / 2] },
-        { geo: mark, color: 0x555555, pos: [0, radius * 0.78, 0] },
+        { geo: ring, color: 0xffd23f, pos: [width / 2 + 0.021, 0, 0], rot: [0, Math.PI / 2, 0] },
+        { geo: ring, color: 0xffd23f, pos: [-width / 2 - 0.021, 0, 0], rot: [0, Math.PI / 2, 0] },
+        { geo: mark, color: 0x555555, pos: [0, radius * 0.8, 0] },
     ]);
 }
 
@@ -63,9 +106,9 @@ export function makeKart(scene, color, ghost, blobTexture) {
     const material = ghost
         ? new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false })
         // Phong adds a shiny highlight; only a few thousand pixels use it, so it is cheap.
-        : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x333333 });
+        : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x555555 });
 
-    const body = new THREE.Mesh(mergeParts(bodyParts(color, ghost ? color : 0x1f4fbf)), material);
+    const body = new THREE.Mesh(mergeParts(bodyParts(color, ghost ? color : 0x2456c8)), material);
     body.castShadow = !ghost;
     kart.add(body);
 
