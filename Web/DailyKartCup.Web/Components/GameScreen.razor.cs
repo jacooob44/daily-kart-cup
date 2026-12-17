@@ -72,6 +72,11 @@ public partial class GameScreen : IAsyncDisposable
             corners = Scenery.Corners(track),
             kerbWidth = KartBody.KerbWidth,
             trees = Scenery.Trees(track),
+            coach = race.Coach.Corners.Select(c => new
+            {
+                brake = c.BrakeIndex, turnIn = c.TurnInIndex, apex = c.ApexIndex,
+                kmh = c.TargetKmh, right = c.Right, number = c.Number,
+            }).ToArray(),
         });
 
         await Online.StartAsync(daily.DateKey, ReadInviteCode());
@@ -131,7 +136,8 @@ public partial class GameScreen : IAsyncDisposable
         // Only redraw the HTML HUD when something on it changes. The timer and speed change
         // every frame, so game.js writes those two numbers itself; that keeps each frame cheap.
         var hud = (race.State, CountdownText, race.SplitsReached, ShowSplit, race.ShowGhosts,
-                   race.LapInvalid, ShowInvalidWarning, race.BestFrames, toast, race.FriendGhost.Label);
+                   race.LapInvalid, ShowInvalidWarning, race.BestFrames, toast, race.FriendGhost.Label,
+                   Callout?.Number, CalloutBraking, CalloutInZone, ShowVerdict, race.CornerResults.Count);
         if (!hud.Equals(lastHud))
         {
             lastHud = hud;
@@ -273,6 +279,98 @@ public partial class GameScreen : IAsyncDisposable
     }
 
     // ---------- HUD helpers ----------
+
+    /// <summary>The corner coming up, shown from a little before its braking point until you turn in.</summary>
+    Corner? Callout =>
+        race.State == RaceState.Racing && !race.Coach.InCorner && race.Coach.NextCorner is { } c &&
+        race.Coach.MetresToBrake(race.ProgressMetres) < CornerCoach.ShowAheadMetres ? c : null;
+
+    bool CalloutInZone => Callout != null && race.Coach.InBrakingZone(race.ProgressMetres);
+
+    /// <summary>In the braking zone and still faster than the corner allows from here: brake now!</summary>
+    bool CalloutBraking => Callout != null && race.Coach.InBrakingZone(race.ProgressMetres) &&
+                           race.Kart.Motion.ForwardSpeed > race.Coach.IdealSpeedAt(race.ProgressMetres) + 0.3f;
+
+    /// <summary>Show how the last corner went for a couple of seconds (unless the next one is already coming).</summary>
+    bool ShowVerdict => race.State == RaceState.Racing && race.CornerResults.Count > 0 && Callout == null &&
+                        race.Frame - race.LastCornerFrame < (int)(2.5f * DailyChallenge.StepsPerSecond);
+
+    static string Arrow(Corner c) => c.Right ? "↱" : "↰";
+
+    static string VerdictClass(CornerVerdict v) => v switch
+    {
+        CornerVerdict.Perfect => "faster",
+        CornerVerdict.Good => "good",
+        _ => "slower",
+    };
+
+    static string VerdictTitle(CornerVerdict v) => v switch
+    {
+        CornerVerdict.Perfect => "Perfect",
+        CornerVerdict.Good => "Good",
+        CornerVerdict.TooSlow => "Too slow",
+        CornerVerdict.TooFast => "Too fast",
+        CornerVerdict.RanWide => "Ran wide",
+        _ => "",
+    };
+
+    /// <summary>One line on what to do differently, like a driving coach would say it.</summary>
+    static string VerdictTip(CornerResult r)
+    {
+        int entry = (int)Math.Round(r.EntryKmh), target = (int)Math.Round(r.Corner.TargetKmh);
+        return r.Verdict switch
+        {
+            CornerVerdict.Perfect => $"{entry} km/h in, the corner takes {target}",
+            CornerVerdict.Good => $"{entry} in, it takes {target}: brake a little later",
+            CornerVerdict.TooSlow => $"{entry} in, it takes {target}: brake later, carry more speed",
+            CornerVerdict.TooFast => $"{entry} in, it takes {target}: brake earlier or harder",
+            CornerVerdict.RanWide => $"{entry} in was fine: wait longer before full throttle",
+            _ => "",
+        };
+    }
+
+    /// <summary>The corner that cost the most on the last lap, as a tip for the next one.</summary>
+    string? BiggestFix()
+    {
+        var worst = race.CornerResults
+            .Where(r => r.Verdict is CornerVerdict.TooFast or CornerVerdict.RanWide or CornerVerdict.TooSlow)
+            .OrderByDescending(r => r.Verdict is CornerVerdict.TooSlow
+                ? r.Corner.TargetSpeed - r.EntrySpeed
+                : Math.Max(r.EntrySpeed - r.Corner.TargetSpeed, 0f) + (r.WentWide ? 10f : 0f))
+            .Cast<CornerResult?>()
+            .FirstOrDefault();
+        return worst is { } w ? $"Turn {w.Corner.Number}: {VerdictTitle(w.Verdict).ToLowerInvariant()}, {VerdictTip(w)}" : null;
+    }
+
+    /// <summary>One row of the live timing table.</summary>
+    internal record TimingRow(string Position, string Name, int Frames, bool IsMe);
+
+    /// <summary>
+    /// The live timing table, always on screen like qualifying on TV: today's top 4, then you.
+    /// Before anyone has raced (or offline) the medal times stand in for other drivers.
+    /// </summary>
+    List<TimingRow> TimingRows()
+    {
+        var rows = new List<TimingRow>();
+        var others = (Online.GlobalBoard?.Entries ?? []).Where(e => !e.IsMe).OrderBy(e => e.Frames).ToList();
+        if (others.Count > 0)
+        {
+            foreach (var e in others.Take(4)) rows.Add(new TimingRow(e.Rank.ToString(), e.PlayerName, e.Frames, false));
+            int myPosition = race.BestFrames > 0 ? 1 + others.Count(e => e.Frames < race.BestFrames) : 0;
+            rows.Add(new TimingRow(myPosition > 0 ? myPosition.ToString() : "-", "You", race.BestFrames, true));
+        }
+        else
+        {
+            rows.Add(new TimingRow("🥇", "Gold", race.Medals.GoldFrames, false));
+            rows.Add(new TimingRow("🥈", "Silver", race.Medals.SilverFrames, false));
+            rows.Add(new TimingRow("🥉", "Bronze", race.Medals.BronzeFrames, false));
+            rows.Add(new TimingRow("", "You", race.BestFrames, true));
+        }
+        // Keep the table in time order, so you see yourself climb past people.
+        return rows.OrderBy(r => r.Frames > 0 ? r.Frames : int.MaxValue).ToList();
+    }
+
+    int DriverCount => Math.Max(Online.GlobalBoard?.TotalPlayers ?? 0, 1);
 
     static string Stars(int n) => new string('★', n) + new string('☆', 5 - n);
 

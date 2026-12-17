@@ -21,6 +21,18 @@
         </div>
     </section>
 
+    <section class="timing panel">
+        <div class="timing-head"><span>Today</span><span>@(Online.GlobalBoard?.Entries?.Length > 0 ? (DriverCount == 1 ? "1 driver" : $"{DriverCount} drivers") : "medal times")</span></div>
+        @foreach (var row in TimingRows())
+        {
+            <div class="timing-row @(row.IsMe ? "me" : "")">
+                <span class="pos">@row.Position</span>
+                <span class="name">@row.Name</span>
+                <span class="t">@(row.Frames > 0 ? DailyChallenge.FormatTime(row.Frames) : "no time")</span>
+            </div>
+        }
+    </section>
+
     <section class="timer">
         <div id="timer" class="time @(race.LapInvalid ? "invalid" : "")">@Timer</div>
         <div class="sub">
@@ -76,6 +88,22 @@
         }
     </section>
 
+    @if (Callout is { } corner)
+    {
+        <div class="callout @(CalloutBraking ? "braking" : "")">
+            <span class="turn">T@(corner.Number) @Arrow(corner)</span>
+            <span class="kmh">@corner.TargetKmh.ToString("0")<small> km/h</small></span>
+            <span class="what">@(CalloutBraking ? "BRAKE" : CalloutInZone ? "speed OK" : "brake at the red line")</span>
+        </div>
+    }
+    else if (ShowVerdict && race.CornerResults[^1] is var last)
+    {
+        <div class="verdict @VerdictClass(last.Verdict)">
+            <b>T@(last.Corner.Number) · @VerdictTitle(last.Verdict)</b>
+            <span>@VerdictTip(last)</span>
+        </div>
+    }
+
     @if (CountdownText is { } countdown)
     {
         <div class="countdown">@countdown</div>
@@ -85,7 +113,7 @@
 
     <div class="hints">
         W/S or arrows: throttle and brake · A/D: steer · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
-        The kart turns sharply, but arrive too fast and it slides wide. Brake in a straight line, turn in, back on the throttle. Beat the gold ghost!<br />
+        Every corner has a red braking line and a board with the speed it takes. Brake at the line, hit that speed, then back on the throttle.<br />
         Track limits: go fully past the white line and the lap is deleted.
     </div>
 
@@ -126,6 +154,17 @@
                     }
                 </tr>
             </table>
+            @if (race.CornerResults.Count > 0)
+            {
+                <div class="corner-report">
+                    @foreach (var r in race.CornerResults)
+                    {
+                        <span class="chip @VerdictClass(r.Verdict)" title="@VerdictTitle(r.Verdict): @VerdictTip(r)">T@(r.Corner.Number)</span>
+                    }
+                    <span class="small">@race.CornerResults.Count(r => r.Verdict == CornerVerdict.Perfect)/@race.CornerResults.Count perfect corners</span>
+                </div>
+                @if (BiggestFix() is { } fix) { <div class="small">Biggest gain: <b>@fix</b></div> }
+            }
             @if (race.IdealFrames > 0 && race.IdealFrames < race.BestFrames)
             {
                 <div class="small">Ideal lap (your best sectors together): <b>@DailyChallenge.FormatTime(race.IdealFrames)</b>, @DailyChallenge.FramesToSeconds(race.BestFrames - race.IdealFrames).ToString("0.000") s still on the table.</div>

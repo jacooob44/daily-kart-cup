@@ -8,6 +8,7 @@
 //   kart.js     kart models
 //   effects.js  smoke, dust, sparks, skid marks
 //   minimap.js  the map in the corner
+//   coach.js    braking markers and corner-speed boards
 //   geometry.js helpers for building meshes
 //
 // Coordinates: the game uses x/z on the ground with heading 0 = +z and 90 = +x (like
@@ -21,6 +22,7 @@ import { buildSky, buildGround, buildTrack, buildStart, buildGrandstand, buildTr
 import { makeKart, REAR_WHEELS } from './kart.js';
 import { Particles, SkidMarks } from './effects.js';
 import { softDot } from './geometry.js';
+import { buildCornerMarkers } from './coach.js';
 
 const DEG = Math.PI / 180;
 const COLORS = { kart: 0xe8412c, pbGhost: 0x9be7ff, friendGhost: 0xffd23f };
@@ -432,6 +434,7 @@ export async function start(dotnetRef, track) {
     startLights = buildStart(scene, track, frames);
     const stand = buildGrandstand(scene, track, frames);
     buildTrees(scene, track.trees, stand);
+    if (track.coach) buildCornerMarkers(scene, frames, track.halfWidth, track.coach);
     // Static objects never move, so work out their position matrices once instead of every frame.
     scene.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
     sun.matrixAutoUpdate = sun.target.matrixAutoUpdate = true;

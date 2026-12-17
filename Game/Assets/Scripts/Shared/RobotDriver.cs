@@ -17,17 +17,41 @@ namespace DailyKartCup.Core
         /// <param name="bravery">Share of the ideal speed to aim for: 0.8 = careful, 0.95 = quick, 1+ = too brave.</param>
         public static List<GhostSample> DriveLap(Track track, KartTuning kart, float bravery)
         {
+            var samples = new List<GhostSample>();
+            foreach (var step in Drive(track, kart, bravery)) samples.Add(step.Sample);
+            return samples;
+        }
+
+        /// <summary>One recorded step of a robot lap, with what the kart was doing.</summary>
+        public readonly struct Step
+        {
+            public readonly GhostSample Sample;
+            public readonly float ForwardSpeed;
+            public readonly bool BeyondTrackLimits;
+
+            public Step(GhostSample sample, float forwardSpeed, bool beyondTrackLimits)
+            {
+                Sample = sample;
+                ForwardSpeed = forwardSpeed;
+                BeyondTrackLimits = beyondTrackLimits;
+            }
+
+            public Vec2 Position => Sample.Position;
+        }
+
+        /// <summary>Drive one lap, step by step (the first step is standing on the line).</summary>
+        public static IEnumerable<Step> Drive(Track track, KartTuning kart, float bravery)
+        {
             var profile = new SpeedProfile(track, kart);
             var body = new KartBody(track);
             var tracker = new LapTracker(track);
-            var samples = new List<GhostSample>();
 
-            while (samples.Count < GhostCodec.MaxSamples)
+            for (int count = 0; count < GhostCodec.MaxSamples; count++)
             {
                 // Record exactly like the game does: rounded, then fed to the lap tracker.
                 var sample = GhostCodec.Round(new GhostSample(body.Position.X, body.Position.Z, body.Motion.Yaw));
-                samples.Add(sample);
-                if (tracker.Step(sample.Position) == LapEvent.Finished) break;
+                yield return new Step(sample, body.Motion.ForwardSpeed, body.BeyondTrackLimits);
+                if (tracker.Step(sample.Position) == LapEvent.Finished) yield break;
 
                 int index = body.NearestPoint;
                 float speed = body.Motion.ForwardSpeed;
@@ -51,7 +75,6 @@ namespace DailyKartCup.Core
                 };
                 body.Step(input, kart, DailyChallenge.StepSeconds);
             }
-            return samples;
         }
     }
 
