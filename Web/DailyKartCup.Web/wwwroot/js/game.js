@@ -83,14 +83,13 @@ const wheelPos = { x: 0, z: 0 };
 // ---------- Effects ----------
 
 function updateEffects(out, c, dt) {
-    const speed = out[3], atLimit = out[5] === 1, lateral = out[19], runOff = out[20] === 1;
+    const speed = out[3], lateral = out[19], runOff = out[20] === 1;
     const racing = out[15] === 1;
 
-    const decel = (fx.lastSpeed - speed) / Math.max(dt, 1e-3);   // km/h lost per second
     fx.lastSpeed = speed;
-    const hardBrake = c.throttle < -0.5 && decel > 40 && speed > 30;
     const sliding = Math.abs(lateral) > 1.5 && speed > 20;
-    const skidding = racing && !runOff && (sliding || hardBrake || (atLimit && speed > 35));
+    // The car is planted: no smoke for braking or cornering at the limit, only for a real slide (after a wall hit).
+    const skidding = racing && !runOff && sliding;
 
     // Skid marks from both rear wheels.
     if (skidding) {

@@ -160,10 +160,11 @@ random number generator because `System.Random` differs between .NET and Unity.
 throttle and brake change forward speed, steering turns the kart, and grip turns sideways
 slide back into forward speed. What makes it a driving game rather than "hold W":
 
-- **Sharp steering, limited grip.** The nose turns quickly at any speed, but the tyres can
-  only pull the kart round at √(grip × radius). Arrive faster and the kart still points
-  into the corner, but slides wide and scrubs speed. Hairpins need hard braking, medium
-  corners a lift, sweepers are flat out.
+- **Planted, precise steering, limited grip.** The car always points where it goes (no
+  sideways sliding). It turns as fast as the tyres allow: √(grip × radius) is the fastest
+  you can take a corner. Arrive faster and it understeers: it can't turn tightly enough,
+  runs wide on a bigger arc and scrubs speed. Hairpins need hard braking, medium corners
+  a lift, sweepers are flat out.
 - **Acceleration fades near top speed**, like a real engine. A slow corner exit costs you
   all the way down the next straight, so the braking point and exit speed matter.
 - **No drifting, no boosts: grip racing like F1.** Tyres can brake or turn, not both at
