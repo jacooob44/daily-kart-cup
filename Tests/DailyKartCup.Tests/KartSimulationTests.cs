@@ -82,33 +82,50 @@ namespace DailyKartCup.Tests
         }
 
         [Fact]
-        public void TheNose_TurnsQuicklyEvenAtTopSpeed()
+        public void TheNose_TurnsQuicklyAtCornerSpeed()
         {
-            // Sharp steering: at top speed the kart can still swing its nose round briskly.
-            var start = AtTopSpeed();
-            var m = Run(start, new KartInputFrame { Throttle = 1, Steer = 1 }, 0.5f);
-            Assert.True(m.Yaw - start.Yaw > 20f, $"only turned {m.Yaw - start.Yaw} degrees");
+            // Sharp steering: at a typical corner speed the car swings its nose round briskly.
+            var start = new KartMotion { ForwardSpeed = 15f };
+            var m = Run(start, new KartInputFrame { Throttle = 0, Steer = 1 }, 0.5f);
+            Assert.True(m.Yaw - start.Yaw > 25f, $"only turned {m.Yaw - start.Yaw} degrees");
         }
 
         [Fact]
-        public void TooMuchSteeringAtSpeed_SlidesWideAndScrubsSpeed()
+        public void TooMuchSteeringAtSpeed_RunsWideWithoutSliding()
         {
-            // Full lock at top speed asks more of the tyres than they can give: the kart slides.
+            // Full lock at top speed asks more of the tyres than they can give: the car understeers.
+            // It stays planted (no sideways slide, no drifting) but scrubs speed.
             var full = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 1 }, 1f);
             var gentle = Run(AtTopSpeed(), new KartInputFrame { Throttle = 1, Steer = 0.15f }, 1f);
-            Assert.True(full.AtGripLimit || Math.Abs(full.LateralSpeed) > 2f, $"slide {full.LateralSpeed}");
+            Assert.True(full.AtGripLimit);
+            Assert.True(Math.Abs(full.LateralSpeed) < 0.5f, $"slide {full.LateralSpeed}");
             Assert.True(TotalSpeed(full) < TotalSpeed(gentle) - 1f, $"full {TotalSpeed(full)}, gentle {TotalSpeed(gentle)}");
         }
 
         [Fact]
-        public void BrakingWhileTurning_SlidesMoreThanTurningAlone()
+        public void BrakingWhileTurning_TurnsLessThanTurningAlone()
         {
             // The friction circle: tyres can brake or turn, not both at full strength.
             var start = AtTopSpeed();
-            var coasting = Run(start, new KartInputFrame { Throttle = 0, Steer = 0.6f }, 0.5f);
-            var braking = Run(start, new KartInputFrame { Throttle = -1, Steer = 0.6f }, 0.5f);
-            Assert.True(Math.Abs(braking.LateralSpeed) > Math.Abs(coasting.LateralSpeed),
-                $"braking slide {braking.LateralSpeed}, coasting slide {coasting.LateralSpeed}");
+            var coasting = Run(start, new KartInputFrame { Throttle = 0, Steer = 1f }, 0.3f);
+            var braking = Run(start, new KartInputFrame { Throttle = -1, Steer = 1f }, 0.3f);
+            Assert.True(braking.Yaw - start.Yaw < coasting.Yaw - start.Yaw,
+                $"braking turned {braking.Yaw - start.Yaw}, coasting turned {coasting.Yaw - start.Yaw}");
+        }
+
+        [Fact]
+        public void TheCar_NeverDrifts()
+        {
+            // Whatever you do with the wheel, the car points where it goes.
+            var m = AtTopSpeed();
+            float worst = 0f;
+            for (int i = 0; i < 600; i++)
+            {
+                float steer = (i / 40) % 2 == 0 ? 1f : -1f;
+                m = KartSimulation.Step(m, new KartInputFrame { Throttle = i % 90 < 30 ? -1 : 1, Steer = steer }, tuning, Dt);
+                worst = Math.Max(worst, Math.Abs(m.LateralSpeed));
+            }
+            Assert.True(worst < 0.6f, $"slid sideways at {worst} m/s");
         }
 
         [Fact]

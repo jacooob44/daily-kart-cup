@@ -55,15 +55,15 @@ function bodyParts(color, accent, helmet) {
         // Engine cover rising behind the driver, air box above the helmet, and a shark fin.
         { geo: taper(0.4, 0.22, 0.42, 1.1), color, pos: [0, 0.72, 0.75], rot: [0.12, 0, 0] },
         { geo: box(0.2, 0.18, 0.08), color: 0x0d0d10, pos: [0, 0.9, 0.18] },                    // air box mouth
-        { geo: box(0.03, 0.34, 0.75), color: accent, pos: [0, 0.98, 0.9] },                     // shark fin
+        { geo: box(0.03, 0.24, 0.75), color: accent, pos: [0, 0.9, 0.9] },                     // shark fin
         // Rear wing: big and bold, in the accent colour, on a dark pylon.
-        { geo: box(0.08, 0.5, 0.18), color: CARBON, pos: [0, 0.78, 1.3] },
-        { geo: box(1.45, 0.06, 0.38), color: CARBON, pos: [0, 1.04, 1.32], rot: [-0.18, 0, 0] },
-        { geo: box(1.45, 0.05, 0.2), color: accent, pos: [0, 1.14, 1.47], rot: [-0.5, 0, 0] },
-        { geo: box(0.05, 0.58, 0.62), color, pos: [-0.74, 0.92, 1.36] },                        // endplates
-        { geo: box(0.05, 0.58, 0.62), color, pos: [0.74, 0.92, 1.36] },
-        { geo: box(0.055, 0.12, 0.63), color: WHITE, pos: [-0.74, 1.15, 1.36] },
-        { geo: box(0.055, 0.12, 0.63), color: WHITE, pos: [0.74, 1.15, 1.36] },
+        { geo: box(0.08, 0.36, 0.18), color: CARBON, pos: [0, 0.68, 1.3] },
+        { geo: box(1.45, 0.06, 0.38), color: CARBON, pos: [0, 0.86, 1.32], rot: [-0.18, 0, 0] },
+        { geo: box(1.45, 0.05, 0.2), color: accent, pos: [0, 0.95, 1.47], rot: [-0.5, 0, 0] },
+        { geo: box(0.05, 0.44, 0.62), color, pos: [-0.74, 0.78, 1.36] },                        // endplates
+        { geo: box(0.05, 0.44, 0.62), color, pos: [0.74, 0.78, 1.36] },
+        { geo: box(0.055, 0.1, 0.63), color: WHITE, pos: [-0.74, 0.97, 1.36] },
+        { geo: box(0.055, 0.1, 0.63), color: WHITE, pos: [0.74, 0.97, 1.36] },
         { geo: box(0.14, 0.08, 0.04), color: 0xff2a1a, pos: [0, 0.34, 1.5] },                    // rain light
         // Suspension arms to the wheels.
         rod(-0.17, 0.4, -1.12, -0.7, 0.33, -1.1), rod(0.17, 0.4, -1.12, 0.7, 0.33, -1.1),

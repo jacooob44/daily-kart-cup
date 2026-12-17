@@ -5,45 +5,47 @@
 <canvas id="speedlines"></canvas>
 
 <div class="hud">
-    <section class="day-info panel">
-        <h1>Daily Kart Cup #@daily.DayNumber</h1>
-        <div>@daily.TrackName · @daily.Track.Length.ToString("0") m</div>
-        <div>Kart: <b>@daily.KartName</b></div>
-        <div class="stars">
-            <span title="Top speed">SPD @Stars(daily.Ratings.Speed)</span>
-            <span title="Acceleration">ACC @Stars(daily.Ratings.Acceleration)</span>
-            <span title="Grip">GRP @Stars(daily.Ratings.Grip)</span>
-            <span title="Brakes">BRK @Stars(daily.Ratings.Braking)</span>
-        </div>
-        <div class="medals">
-            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 1 ? "got" : "")">🥉 @DailyChallenge.FormatTime(race.Medals.BronzeFrames)</span>
-            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 2 ? "got" : "")">🥈 @DailyChallenge.FormatTime(race.Medals.SilverFrames)</span>
-            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 3 ? "got" : "")">🥇 @DailyChallenge.FormatTime(race.Medals.GoldFrames)</span>
-        </div>
-    </section>
+    @* Before the start: what today's challenge is. Hidden while racing to keep the view clear. *@
+    @if (race.State == RaceState.Countdown)
+    {
+        <section class="day-info panel">
+            <h1>Daily Kart Cup #@daily.DayNumber</h1>
+            <div>@daily.TrackName · @daily.Track.Length.ToString("0") m · <b>@daily.KartName</b></div>
+            <div class="stars">
+                <span title="Top speed">SPD @Stars(daily.Ratings.Speed)</span>
+                <span title="Acceleration">ACC @Stars(daily.Ratings.Acceleration)</span>
+                <span title="Grip">GRP @Stars(daily.Ratings.Grip)</span>
+                <span title="Brakes">BRK @Stars(daily.Ratings.Braking)</span>
+            </div>
+            <div class="small">Brake at the red lines, hit the speed on the board, stay inside the white lines.</div>
+        </section>
+    }
 
-    <section class="timing panel">
-        <div class="timing-head"><span>Today</span><span>@(Online.GlobalBoard?.Entries?.Length > 0 ? (DriverCount == 1 ? "1 driver" : $"{DriverCount} drivers") : "medal times")</span></div>
+    @* Live timing like qualifying on TV: the drivers just ahead of and behind you. *@
+    <section class="timing">
+        <div class="timing-head"><span>Qualifying</span><span>@TimingHeadline</span></div>
         @foreach (var row in TimingRows())
         {
             <div class="timing-row @(row.IsMe ? "me" : "")">
                 <span class="pos">@row.Position</span>
                 <span class="name">@row.Name</span>
-                <span class="t">@(row.Frames > 0 ? DailyChallenge.FormatTime(row.Frames) : "no time")</span>
+                <span class="t @row.GapClass">@row.Time</span>
             </div>
         }
     </section>
 
     <section class="timer">
         <div id="timer" class="time @(race.LapInvalid ? "invalid" : "")">@Timer</div>
-        <div class="sub">
-            @if (race.BestFrames > 0) { <span>Best @DailyChallenge.FormatTime(race.BestFrames)</span> }
-            @if (race.State == RaceState.Racing) { <span>Sector @Math.Min(race.SplitsReached + 1, race.CheckpointCount)/@race.CheckpointCount</span> }
+        <div class="sector-bars">
+            @for (int s = 0; s < race.CheckpointCount; s++)
+            {
+                <span class="@(race.State == RaceState.Racing && s < race.SplitsReached ? RatingClass(race.SectorRatings[s]) + " done" : "")"></span>
+            }
         </div>
         @* Live gaps, written by game.js every frame: green = ahead, red = behind. *@
         <div class="gaps">
-            <span class="gap-row" id="gap-pb-row"><small>vs best</small> <b id="gap-pb"></b></span>
-            <span class="gap-row" id="gap-rival-row"><small>vs @race.FriendGhost.Label</small> <b id="gap-rival"></b></span>
+            <span class="gap-row" id="gap-pb-row"><small>best</small> <b id="gap-pb"></b></span>
+            <span class="gap-row" id="gap-rival-row"><small>@race.FriendGhost.Label</small> <b id="gap-rival"></b></span>
         </div>
         @if (ShowInvalidWarning)
         {
@@ -64,6 +66,12 @@
                 }
             </div>
         }
+        <div class="best-line">Best lap <b>@(race.BestFrames > 0 ? DailyChallenge.FormatTime(race.BestFrames) : "-")</b></div>
+        <div class="medal-line">
+            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 1 ? "got" : "")">🥉 @DailyChallenge.FormatTime(race.Medals.BronzeFrames)</span>
+            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 2 ? "got" : "")">🥈 @DailyChallenge.FormatTime(race.Medals.SilverFrames)</span>
+            <span class="@(race.Medals.MedalFor(race.BestFrames) >= 3 ? "got" : "")">🥇 @DailyChallenge.FormatTime(race.Medals.GoldFrames)</span>
+        </div>
     </section>
 
     <section class="online panel">
@@ -112,11 +120,7 @@
 
     <div class="speed"><span id="speed">0</span> <small>km/h</small></div>
 
-    <div class="hints">
-        W/S or arrows: throttle and brake · A/D: steer · R: restart · G: ghosts @(race.ShowGhosts ? "on" : "off")<br />
-        Every corner has a red braking line and a board with the speed it takes. Brake at the line, hit that speed, then back on the throttle.<br />
-        Track limits: go fully past the white line and the lap is deleted.
-    </div>
+    <div class="hints">W/S throttle · A/D steer · R restart · G ghosts @(race.ShowGhosts ? "on" : "off") · V view</div>
 
     <canvas id="minimap" width="220" height="220"></canvas>
 

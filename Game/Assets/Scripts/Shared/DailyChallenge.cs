@@ -66,7 +66,7 @@ namespace DailyKartCup.Core
                 MaxSpeed = Lerp(28f, 32f, speed),
                 Acceleration = Lerp(14f, 18f, accel),
                 CornerGrip = Lerp(16.5f, 19.5f, grip),
-                Grip = Lerp(30f, 50f, grip),
+                Grip = Lerp(55f, 70f, grip),
                 BrakeDeceleration = Lerp(20f, 24f, brakes),
             };
             Ratings = new KartRatings
