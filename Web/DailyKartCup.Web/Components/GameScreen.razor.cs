@@ -343,34 +343,71 @@ public partial class GameScreen : IAsyncDisposable
     }
 
     /// <summary>One row of the live timing table.</summary>
-    internal record TimingRow(string Position, string Name, int Frames, bool IsMe);
+    internal record TimingRow(string Position, string Name, string Time, string GapClass, bool IsMe);
 
     /// <summary>
-    /// The live timing table, always on screen like qualifying on TV: today's top 4, then you.
-    /// Before anyone has raced (or offline) the medal times stand in for other drivers.
+    /// The live timing table, always on screen like qualifying on TV: the two drivers just
+    /// ahead of you, you, and the two just behind, with the gap to your time. So you always
+    /// see who you are fighting with right now. Offline, or before anyone else has raced,
+    /// the medal times stand in for other drivers.
     /// </summary>
     List<TimingRow> TimingRows()
     {
+        var others = (Online.GlobalBoard?.Entries ?? []).Where(e => !e.IsMe)
+            .Select(e => (Name: e.PlayerName, Frames: e.Frames)).ToList();
+        bool medals = others.Count == 0;
+        if (medals)
+        {
+            others.Add(("🥇 Gold", race.Medals.GoldFrames));
+            others.Add(("🥈 Silver", race.Medals.SilverFrames));
+            others.Add(("🥉 Bronze", race.Medals.BronzeFrames));
+        }
+        others.Sort((a, b) => a.Frames.CompareTo(b.Frames));
+
+        int mine = race.BestFrames;
+        // Where you'd be in the list (0-based); without a time you are last.
+        int me = mine > 0 ? others.Count(o => o.Frames < mine) : others.Count;
+        int first = Math.Clamp(me - 2, 0, Math.Max(0, others.Count + 1 - 5));
+
         var rows = new List<TimingRow>();
-        var others = (Online.GlobalBoard?.Entries ?? []).Where(e => !e.IsMe).OrderBy(e => e.Frames).ToList();
-        if (others.Count > 0)
+        for (int i = first; i < Math.Min(others.Count + 1, first + 5); i++)
         {
-            foreach (var e in others.Take(4)) rows.Add(new TimingRow(e.Rank.ToString(), e.PlayerName, e.Frames, false));
-            int myPosition = race.BestFrames > 0 ? 1 + others.Count(e => e.Frames < race.BestFrames) : 0;
-            rows.Add(new TimingRow(myPosition > 0 ? myPosition.ToString() : "-", "You", race.BestFrames, true));
+            if (i == me)
+            {
+                rows.Add(new TimingRow(mine > 0 ? (me + 1).ToString() : "-", "You",
+                    mine > 0 ? DailyChallenge.FormatTime(mine) : "no time", "", true));
+                continue;
+            }
+            var o = others[i < me ? i : i - 1];
+            string pos = medals ? "" : (i + 1).ToString();
+            if (mine > 0)
+            {
+                float gap = DailyChallenge.FramesToSeconds(o.Frames - mine);
+                rows.Add(new TimingRow(pos, o.Name, Gap(gap), gap <= 0 ? "slower" : "faster", false));
+            }
+            else
+            {
+                rows.Add(new TimingRow(pos, o.Name, DailyChallenge.FormatTime(o.Frames), "", false));
+            }
         }
-        else
-        {
-            rows.Add(new TimingRow("🥇", "Gold", race.Medals.GoldFrames, false));
-            rows.Add(new TimingRow("🥈", "Silver", race.Medals.SilverFrames, false));
-            rows.Add(new TimingRow("🥉", "Bronze", race.Medals.BronzeFrames, false));
-            rows.Add(new TimingRow("", "You", race.BestFrames, true));
-        }
-        // Keep the table in time order, so you see yourself climb past people.
-        return rows.OrderBy(r => r.Frames > 0 ? r.Frames : int.MaxValue).ToList();
+        return rows;
     }
 
-    int DriverCount => Math.Max(Online.GlobalBoard?.TotalPlayers ?? 0, 1);
+    /// <summary>"P21 of 2214" once you have a time, otherwise how many are racing today.</summary>
+    string TimingHeadline
+    {
+        get
+        {
+            var board = Online.GlobalBoard;
+            if (board?.Entries is not { Length: > 0 } entries) return "medal times";
+            int total = Math.Max(board.TotalPlayers, 1);
+            if (race.BestFrames <= 0) return total == 1 ? "1 driver" : $"{total} drivers";
+            int position = 1 + entries.Count(e => !e.IsMe && e.Frames < race.BestFrames);
+            if (board.Me is { } me && me.Frames == race.BestFrames) position = me.Rank;
+            return $"P{position} of {Math.Max(total, position)}";
+        }
+    }
+
 
     static string Stars(int n) => new string('★', n) + new string('☆', 5 - n);
 

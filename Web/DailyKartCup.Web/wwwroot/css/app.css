@@ -181,13 +181,6 @@ table.sectors td.slower { color: #ffd23f; }
 
 /* ---------- Live timing table and corner coach ---------- */
 .good { color: #ffe27a; }
-.timing { position: absolute; top: 236px; left: 16px; width: 230px; padding: 8px 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
-.timing-head { display: flex; justify-content: space-between; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7; margin-bottom: 4px; }
-.timing-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 6px; padding: 3px 6px; border-radius: 5px; }
-.timing-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.timing-row .pos { opacity: 0.75; text-align: right; }
-.timing-row.me { background: #d4202a; font-weight: 800; }
-.timing-row.me .pos { opacity: 1; }
 
 .callout {
     position: absolute; top: 27%; left: 50%; transform: translateX(-50%);
@@ -211,6 +204,50 @@ table.sectors td.slower { color: #ffd23f; }
 
 .corner-report { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; align-items: center; margin: 8px 0 4px; }
 .corner-report .chip { font-size: 12px; font-weight: 800; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.45); border-bottom: 3px solid currentColor; }
-@media (max-width: 800px) { .timing { display: none; } .callout, .verdict { top: 20%; } }
 #vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0.25; will-change: opacity;
     background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.38) 100%); }
+
+/* ---------- Race HUD layout: clean view, timing in the corners ---------- */
+.day-info { top: 50%; left: 50%; transform: translate(-50%, 40px); text-align: center; font-size: 15px; }
+.day-info .stars { justify-content: center; grid-template-columns: repeat(4, auto); }
+
+.timing { position: absolute; top: 14px; left: 14px; width: 230px; font-size: 14px; font-variant-numeric: tabular-nums; text-shadow: none; }
+.timing-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.9; margin-bottom: 3px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+.timing-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; padding: 4px 8px; background: rgba(18, 20, 26, 0.82); border-bottom: 1px solid rgba(255,255,255,0.06); }
+.timing-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; text-transform: uppercase; }
+.timing-row .pos { opacity: 0.75; text-align: right; font-weight: 800; }
+.timing-row .t.faster { color: #6dff8a; }
+.timing-row .t.slower { color: #ffd23f; }
+.timing-row.me { background: #d4202a; font-weight: 800; }
+.timing-row.me .pos { opacity: 1; }
+
+.timer { left: auto; right: 14px; top: 14px; transform: none; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.timer .time { font-size: 40px; font-weight: 900; padding: 2px 14px; border-radius: 6px; background: rgba(18, 20, 26, 0.82); text-shadow: none; min-width: 180px; text-align: center; }
+.sector-bars { display: flex; gap: 4px; width: 208px; }
+.sector-bars span { flex: 1; height: 5px; border-radius: 2px; background: rgba(255,255,255,0.3); }
+.sector-bars span.done { background: #ffd23f; }
+.sector-bars span.done.faster { background: #3ddc63; }
+.sector-bars span.done.purple { background: #b44dff; }
+.timer .gaps { justify-content: flex-end; min-height: 0; font-size: 22px; font-weight: 800; }
+.timer .gap-row b { padding: 0 10px; border-radius: 5px; background: rgba(18, 20, 26, 0.82); }
+.timer .split { justify-content: flex-end; font-size: 20px; }
+.best-line, .medal-line { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; }
+.medal-line { display: flex; gap: 10px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.medal-line .got { color: #ffd23f; font-weight: 800; }
+
+.online { top: auto; bottom: 34px; right: 14px; min-width: 0; padding: 8px 12px; font-size: 13px; }
+.speed { bottom: 14px; font-size: 26px; }
+.speed small { font-size: 13px; }
+.hints { left: auto; right: 14px; bottom: 10px; max-width: none; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+#minimap { left: 14px; right: auto; bottom: 14px; width: 170px; height: 170px; background: none; }
+.callout, .verdict { top: 22%; }
+
+@media (max-width: 800px) {
+    .timing { width: 170px; font-size: 12px; }
+    .timer { top: 10px; }
+    .timer .time { font-size: 28px; min-width: 0; }
+    .sector-bars, .medal-line, .best-line { display: none; }
+    .online { bottom: auto; top: 140px; }
+    #minimap { width: 100px; height: 100px; top: auto; bottom: 120px; left: 10px; right: auto; }
+    .callout, .verdict { top: 24%; }
+}
